@@ -33,6 +33,8 @@ npm run sql -- <file.sql> # run any SQL file, e.g. a new migration, against the 
 - Supabase config lives in `.env.local`, which is gitignored; see `.env.example`. Restart the dev server after changing it.
 - `.env.local` may also hold `SUPABASE_DB_URL` (not prefixed `EXPO_PUBLIC_`, so it never reaches the app). [scripts/run-sql.mjs](scripts/run-sql.mjs) (behind `npm run seed` / `npm run sql`) uses it to run migrations and seeds instead of the SQL Editor. Use the **Session pooler** URI: the direct `db.<ref>.supabase.co` host is IPv6-only. Never print it.
 - To test in Expo Go on a phone that is signed in to Expo Go, run `npx expo login` on the computer with the same account.
+- **Android APK for testing without a computer:** `npx eas-cli@latest build -p android --profile preview` (cloud build; `eas.json`'s `preview` profile makes an installable APK and uses the EAS **preview** environment). Cloud builds can't see `.env.local`, so set `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and `GOOGLE_MAPS_ANDROID_API_KEY` in that environment with `eas env:set` (never `SUPABASE_DB_URL`). [app.config.js](app.config.js) adds the `react-native-maps` plugin with the Android Maps key only when it's set, so Expo Go and local dev don't need one. Rebuild only for native changes (packages, permissions, plugins, icons).
+- Work on a feature branch, not `main`; commit related changes together and scan for secrets before committing (`.env.local` is git-ignored).
 
 ## Architecture
 
