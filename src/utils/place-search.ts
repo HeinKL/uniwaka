@@ -1,0 +1,87 @@
+import { CAMPUS } from '@/data/campus';
+import { PLACES, POPULAR_PLACES } from '@/data/places';
+import type { Coord } from '@/data/types';
+
+export type PlaceSuggestion = {
+  id: string;
+  /** Short name to use as the spot name, e.g. "Kingsland station" or "12 New North Road" */
+  name: string;
+  /** Suburb / city, shown under the name */
+  detail: string;
+  coord: Coord;
+};
+
+/** Auckland region (minLon, minLat, maxLon, maxLat): every trip starts or ends near Unitec. */
+const AUCKLAND_BBOX = '174.2,-37.4,175.6,-36.1';
+
+/** Popular spots whose name contains the query: instant, no network. */
+export function localSuggestions(query: string): PlaceSuggestion[] {
+  const q = query.trim().toLowerCase();
+  if (q.length < 2) return [];
+  return POPULAR_PLACES.filter((p) => p.toLowerCase().includes(q)).map((p) => ({
+    id: `local:${p}`,
+    name: p,
+    detail: 'Popular spot',
+    coord: PLACES[p],
+  }));
+}
+
+type PhotonFeature = {
+  geometry: { coordinates: [number, number] };
+  properties: {
+    osm_id?: number;
+    osm_type?: string;
+    name?: string;
+    street?: string;
+    housenumber?: string;
+    district?: string;
+    locality?: string;
+    city?: string;
+    countrycode?: string;
+  };
+};
+
+/**
+ * Address and place search in the Auckland region, biased towards the campus.
+ * Uses Photon (photon.komoot.io), a free OpenStreetMap geocoder built for search-as-you-type.
+ * It's fair-use only: before launch, switch to a paid provider (e.g. Google Places
+ * Autocomplete behind a Supabase Edge Function) or self-host Photon.
+ */
+export async function searchPlaces(
+  query: string,
+  signal?: AbortSignal,
+): Promise<PlaceSuggestion[]> {
+  const q = query.trim();
+  if (q.length < 3) return [];
+  const url =
+    `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=6&lang=en` +
+    `&bbox=${AUCKLAND_BBOX}&lat=${CAMPUS.coord.latitude}&lon=${CAMPUS.coord.longitude}`;
+  const res = await fetch(url, { signal });
+  if (!res.ok) throw new Error(`Place search failed (${res.status})`);
+  const json = (await res.json()) as { features?: PhotonFeature[] };
+
+  const seen = new Set<string>();
+  const out: PlaceSuggestion[] = [];
+  for (const f of json.features ?? []) {
+    const p = f.properties;
+    if (p.countrycode && p.countrycode !== 'NZ') continue;
+    const street = [p.housenumber, p.street].filter(Boolean).join(' ');
+    const name = p.name ?? street;
+    if (!name) continue;
+    const area = p.district ?? p.locality;
+    const detail = [p.name && street ? street : null, area, p.city]
+      .filter((x, i, xs): x is string => Boolean(x) && xs.indexOf(x) === i)
+      .join(', ');
+    const key = `${name}|${detail}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const [longitude, latitude] = f.geometry.coordinates;
+    out.push({
+      id: `${p.osm_type ?? ''}${p.osm_id ?? key}`,
+      name,
+      detail,
+      coord: { latitude, longitude },
+    });
+  }
+  return out;
+}

@@ -1,0 +1,144 @@
+import 'leaflet/dist/leaflet.css';
+
+import type * as L from 'leaflet';
+import { useEffect, useRef, useState } from 'react';
+
+import { useTheme } from '@/hooks/use-theme';
+
+import {
+  frameKey,
+  MAP_PADDING,
+  pinColors,
+  SELECTED_RING,
+  PIN_EMOJI,
+  TILE_URL,
+  type RidesMapProps,
+} from './rides-map.types';
+
+type Leaflet = typeof L;
+
+/**
+ * Web map: Leaflet with OpenStreetMap tiles (free, no API key).
+ * Leaflet touches `window` on import, so it is loaded lazily on the client only.
+ * The public OSM tile server is fine for development; use a tile provider for production traffic.
+ */
+export function RidesMap({
+  pins,
+  selectedId,
+  onSelect,
+  route,
+  fitTo,
+  onPinDrag,
+  onMapPress,
+  padding = MAP_PADDING,
+}: RidesMapProps) {
+  const theme = useTheme();
+  const el = useRef<HTMLDivElement>(null);
+  const lib = useRef<Leaflet | null>(null);
+  const map = useRef<L.Map | null>(null);
+  const layer = useRef<L.LayerGroup | null>(null);
+  const [ready, setReady] = useState(false);
+  const handlers = useRef({ onSelect, onPinDrag, onMapPress });
+  const fitRef = useRef(fitTo);
+  const paddingRef = useRef(padding);
+  const fitKey = frameKey(fitTo, padding);
+
+  // Keep the latest values without re-creating the map
+  useEffect(() => {
+    handlers.current = { onSelect, onPinDrag, onMapPress };
+    fitRef.current = fitTo;
+    paddingRef.current = padding;
+  });
+
+  // Create the map once (client only)
+  useEffect(() => {
+    let cancelled = false;
+    import('leaflet').then((mod) => {
+      const Lf = (mod as unknown as { default?: Leaflet }).default ?? (mod as Leaflet);
+      if (cancelled || !el.current || map.current) return;
+      lib.current = Lf;
+      const m = Lf.map(el.current, { zoomControl: false });
+      Lf.tileLayer(TILE_URL, {
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap contributors',
+      }).addTo(m);
+      Lf.control.zoom({ position: 'topright' }).addTo(m);
+      m.on('click', (e: L.LeafletMouseEvent) => {
+        handlers.current.onSelect(null);
+        handlers.current.onMapPress?.({ latitude: e.latlng.lat, longitude: e.latlng.lng });
+      });
+      layer.current = Lf.layerGroup().addTo(m);
+      map.current = m;
+      // The container may still be animating in (e.g. inside a modal), so re-measure once laid out
+      setTimeout(() => m.invalidateSize(), 300);
+      setReady(true);
+    });
+    return () => {
+      cancelled = true;
+      map.current?.remove();
+      map.current = null;
+    };
+  }, []);
+
+  // Re-frame only when the set of points to fit actually changes
+  useEffect(() => {
+    const Lf = lib.current;
+    const m = map.current;
+    const pts = fitRef.current;
+    const pad = paddingRef.current;
+    if (!ready || !Lf || !m || pts.length === 0) return;
+    const bounds = Lf.latLngBounds(pts.map((c) => [c.latitude, c.longitude] as [number, number]));
+    m.fitBounds(bounds, {
+      paddingTopLeft: [pad.left, pad.top],
+      paddingBottomRight: [pad.right, pad.bottom],
+      maxZoom: 15,
+      animate: true,
+    });
+  }, [ready, fitKey]);
+
+  // Redraw the route and the pins
+  useEffect(() => {
+    const Lf = lib.current;
+    const g = layer.current;
+    if (!ready || !Lf || !g) return;
+
+    g.clearLayers();
+    if (route) {
+      Lf.polyline(
+        route.map((c) => [c.latitude, c.longitude] as [number, number]),
+        { color: theme.primary, weight: 4, dashArray: '8 6', interactive: false },
+      ).addTo(g);
+    }
+
+    for (const pin of pins) {
+      const selected = pin.id === selectedId;
+      const size = selected ? 44 : 36;
+      const base = pinColors(pin, theme);
+      const color = base.fill;
+      const ring = selected ? SELECTED_RING.color : base.ring;
+      const ringWidth = selected ? SELECTED_RING.width : base.ringWidth;
+      const opacity = selected ? 1 : base.opacity;
+      const icon = Lf.divIcon({
+        className: '',
+        iconSize: [size, size],
+        iconAnchor: [size / 2, size / 2],
+        html: `<div style="width:${size}px;height:${size}px;border-radius:50%;background:${color};opacity:${opacity};border:${ringWidth}px solid ${ring};display:flex;align-items:center;justify-content:center;font-size:${selected ? 22 : 18}px;box-shadow:${selected ? '0 0 0 4px rgba(255,255,255,.85),0 4px 12px rgba(0,0,0,.45)' : '0 2px 6px rgba(0,0,0,.3)'};cursor:${pin.draggable ? 'grab' : 'pointer'}">${PIN_EMOJI[pin.kind]}</div>`,
+      });
+      Lf.marker([pin.coordinate.latitude, pin.coordinate.longitude], {
+        icon,
+        title: pin.title,
+        zIndexOffset: selected ? 1000 : 0,
+        draggable: pin.draggable,
+      })
+        // Marker clicks don't bubble to the map, so this won't also deselect
+        .on('click', () => handlers.current.onSelect(pin.id))
+        .on('dragend', (e: L.DragEndEvent) => {
+          const { lat, lng } = (e.target as L.Marker).getLatLng();
+          handlers.current.onPinDrag?.(pin.id, { latitude: lat, longitude: lng });
+        })
+        .addTo(g);
+    }
+  }, [ready, pins, selectedId, route, theme]);
+
+  return <div ref={el} style={{ position: 'absolute', inset: 0, zIndex: 0 }} />;
+}
