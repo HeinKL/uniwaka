@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { PixelRatio, Platform, StyleSheet, Text, useColorScheme, View } from 'react-native';
+import { PixelRatio, Platform, StyleSheet, Text, View } from 'react-native';
 import MapView, { Marker, Polyline, UrlTile } from 'react-native-maps';
 
 import { useTheme } from '@/hooks/use-theme';
@@ -27,7 +27,6 @@ export function RidesMap({
   attribution,
 }: RidesMapProps) {
   const theme = useTheme();
-  const scheme = useColorScheme();
   const ref = useRef<MapView>(null);
   const fitRef = useRef(fitTo);
   const paddingRef = useRef(padding);
@@ -73,13 +72,22 @@ export function RidesMap({
         // (Apple's is hidden by the tile layer's shouldReplaceMapContent on iOS)
         mapType={Platform.OS === 'android' ? 'none' : 'standard'}
         showsPointsOfInterests={false}
-        userInterfaceStyle={scheme === 'dark' ? 'dark' : 'light'}
+        // Always light: the OpenStreetMap tiles are light, so while new tiles load (zooming,
+        // panning) the gaps show the light map background instead of a black flash in dark mode
+        userInterfaceStyle="light"
         onPress={(e) => {
           if (e.nativeEvent.action === 'marker-press') return;
           onSelect(null);
           onMapPress?.(e.nativeEvent.coordinate);
         }}>
-        <UrlTile urlTemplate={TILE_URL} maximumZ={19} shouldReplaceMapContent zIndex={-1} />
+        <UrlTile
+          urlTemplate={TILE_URL}
+          maximumZ={19}
+          // The highest zoom the tile server has; beyond it, tiles are scaled up instead of missing
+          maximumNativeZ={19}
+          shouldReplaceMapContent
+          zIndex={-1}
+        />
         {route ? (
           <Polyline
             coordinates={route}

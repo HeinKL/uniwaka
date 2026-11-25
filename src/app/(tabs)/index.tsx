@@ -1,16 +1,19 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { GestureDetector } from 'react-native-gesture-handler';
+import Reanimated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { RequestCard } from '@/components/request-card';
 import { RideCard } from '@/components/ride-card';
 import { ModeSwitch } from '@/components/mode-switch';
-import { useHideBell } from '@/components/notifications';
+import { BELL_SIZE, NotificationsBell, useHideBell } from '@/components/notifications';
 import { RidesMap } from '@/components/rides-map';
 import { useTopInset } from '@/components/screen';
 import type { MapPin } from '@/components/rides-map.types';
 import { SpotPicker, spotCoord, type SpotValue } from '@/components/spot-picker';
+import { useSwipeDown } from '@/components/swipe-down';
 import { ThemedText } from '@/components/themed-text';
 import { Avatar, Button, Card, Segmented } from '@/components/ui';
 import { WhenPicker } from '@/components/when-picker';
@@ -100,14 +103,24 @@ export default function HomeScreen() {
   const [filterOpen, setFilterOpen] = useState(false);
   const [sheet, setSheet] = useState<'rides' | null>(null);
 
-  // The 🔔 floats over the bottom-right corner; hide it while a card or list covers that corner
-  useHideBell(selectedId !== null || sheet !== null);
+  // Home places its own 🔔 in the bottom row (lined up with the main button), so the floating one
+  // used on other tabs is hidden here
+  useHideBell(true);
 
   if (!profile) return null;
 
   const { direction, spot: searchSpot, at: searchAt } = filters[role];
   const setFilter = (patch: Partial<Filter>, forRole: Role = role) => {
-    setFilters((fs) => ({ ...fs, [forRole]: { ...fs[forRole], ...patch } }));
+    setFilters((fs) => {
+      const cur = fs[forRole];
+      const next = { ...cur, ...patch };
+      // Changing direction alone: keep the chosen day, but move to that direction's usual time
+      // (a morning "arrive by" makes no sense as a "leave after" for going home)
+      if (patch.direction && patch.direction !== cur.direction && cur.at && !('at' in patch)) {
+        next.at = sameDayAt(cur.at, patch.direction);
+      }
+      return { ...fs, [forRole]: next };
+    });
     setSelectedId(null);
   };
 
@@ -137,10 +150,10 @@ export default function HomeScreen() {
   // A searched spot: the rider's pickup, or the driver's start when they have no ride then
   const searched =
     searchSpot && (role === 'riding' || !myRide) ? spotCoord(searchSpot, hereSpot) : null;
+  // Search spot: what was chosen in the filter, else where I am (or my usual spot). My own lift
+  // request is shown as a pin but never silently changes the search.
   const mySpot =
-    role === 'driving'
-      ? (myRide?.spot ?? searched ?? hereSpot)
-      : (searched ?? myNeed?.spot ?? hereSpot);
+    role === 'driving' ? (myRide?.spot ?? searched ?? hereSpot) : (searched ?? hereSpot);
   const myTrip = { direction, spot: mySpot };
 
   // Where I'd be picked up, and the name others see for it
@@ -148,7 +161,8 @@ export default function HomeScreen() {
     memberId: ME,
     place:
       (searched && searchSpot?.place) ||
-      myNeed?.place ||
+      // 2. Driver view: my ride's spot, never my rider request's
+      (role === 'driving' && myRide ? myRide.place : '') ||
       (location.test && testLocation
         ? testLocation.name
         : location.fallback && usualSpot
@@ -158,7 +172,7 @@ export default function HomeScreen() {
   };
 
   // The time I need to be at / leave Unitec: my search, else my own lift request, else any time
-  const riderAt = searchAt?.toISOString() ?? myNeed?.departAt;
+  const riderAt = searchAt?.toISOString();
 
   // Riding: drivers on my way who can still take me (seats, their extra-time limit, request
   // cutoff) and, if I've asked for a lift, whose time at Unitec suits mine.
@@ -291,7 +305,7 @@ export default function HomeScreen() {
 
   // What the filter button shows while closed, so it's clear what the map is filtered to
   // The time actually used: a rider without a chosen time is matched to their lift request's
-  const shownAt = searchAt ?? (role === 'riding' && myNeed ? new Date(myNeed.departAt) : null);
+  const shownAt = searchAt;
   const filterDetail =
     role === 'driving' && myRide
       ? `${formatDay(myRide.departAt)} · ${formatTime(myRide.departAt)}`
@@ -339,7 +353,7 @@ export default function HomeScreen() {
           const h = Math.round(e.nativeEvent.layout.height);
           setOverlayH((o) => (o.top === h ? o : { ...o, top: h }));
         }}>
-        <View style={[styles.topRow, styles.topWidth]}>
+        <View style={[styles.topColumn, styles.topWidth]}>
           <ModeSwitch
             floating
             onChange={() => {
@@ -385,8 +399,9 @@ export default function HomeScreen() {
                 }
                 onSpot={() => setPickingSpot(true)}
                 onTime={() => {
-                  // Opening the picker applies its suggested time, so what it shows is what's used
-                  if (!editingTime && !searchAt)
+                  // Drivers: opening the picker applies its suggested time, so what it shows is
+                  // what's used. Riders keep Any time until they choose "Set a time".
+                  if (role === 'driving' && !editingTime && !searchAt)
                     setFilter({ at: defaultSearchTime(direction, now) });
                   setEditingTime(!editingTime);
                 }}
@@ -538,24 +553,22 @@ export default function HomeScreen() {
           />
         ) : (
           <View style={styles.bottomRow}>
+            {/* Balances the bell on the right, so the main button sits in the middle */}
+            <View style={styles.bellSpace} />
             <View style={styles.bottomCenter}>
               {role === 'riding' ? (
                 <Pill
                   label={
                     drivers.length
-                      ? `🚗 ${drivers.length} ride${drivers.length === 1 ? '' : 's'} · Show list`
-                      : 'No rides fit yet · Ask for a lift'
+                      ? `🚗 ${drivers.length} ride${drivers.length === 1 ? '' : 's'}`
+                      : '🙋 Ask for a lift'
                   }
                   strong
                   onPress={() => setSheet('rides')}
                 />
               ) : (
                 <Pill
-                  label={
-                    riders.length
-                      ? `🚗 Offer a ride · ${riders.length} rider${riders.length === 1 ? '' : 's'} on your way`
-                      : '🚗 Offer a ride'
-                  }
+                  label="🚗 Offer a ride"
                   strong
                   onPress={() =>
                     router.push({
@@ -576,8 +589,7 @@ export default function HomeScreen() {
                 />
               )}
             </View>
-            {/* Space for the app-wide 🔔 button, which floats here on every tab */}
-            <View style={styles.bellSpace} />
+            <NotificationsBell />
           </View>
         )}
       </View>
@@ -623,7 +635,6 @@ function OwnNeed({ need, onDone }: { need: RideNeed; onDone: () => void }) {
 }
 
 function SelectedRide({ ride, rider, onBack }: { ride: Ride; rider: Stop; onBack: () => void }) {
-  const theme = useTheme();
   const { profile, now, routes } = useRides();
   const onRoute = profile && matchesRoute(ride, profile);
   const join = canJoin(routes, ride, rider, now, seatsLeft(ride));
@@ -631,24 +642,39 @@ function SelectedRide({ ride, rider, onBack }: { ride: Ride; rider: Stop; onBack
   const stopAt = join.ok ? join.stop?.at : undefined;
   return (
     <View style={styles.selected}>
-      <View style={[styles.label, { backgroundColor: theme.backgroundElement }]}>
-        <Pressable accessibilityRole="button" onPress={onBack} hitSlop={8}>
-          <ThemedText type="smallBold" themeColor="primary">
-            ‹ All rides
-          </ThemedText>
-        </Pressable>
-        <ThemedText type="small" themeColor="textSecondary" style={{ flex: 1 }} numberOfLines={2}>
-          On {first}’s way
-          {stopAt
-            ? ` · ${ride.direction === 'toCampus' ? 'pickup' : 'drop-off'} ~${formatTime(stopAt.toISOString())}`
-            : ''}
-          {join.ok ? ` · requests close ${formatTime(join.cutoff.toISOString())}` : ''}
-          {onRoute ? ' · Your usual spot' : ''}
-        </ThemedText>
+      <View style={styles.back}>
+        <Pill label="‹ All rides" onPress={onBack} />
       </View>
       <View style={styles.shadow}>
         <RideCard ride={ride} />
       </View>
+      <Card style={[styles.shadow, styles.details]}>
+        <Detail icon="🚗" text={`On ${first}’s way`} />
+        {stopAt ? (
+          <Detail
+            icon="🕐"
+            text={`${ride.direction === 'toCampus' ? 'Pickup' : 'Drop-off'} about ${formatTime(stopAt.toISOString())}`}
+          />
+        ) : null}
+        {join.ok ? (
+          <Detail icon="⏳" text={`Requests close ${formatTime(join.cutoff.toISOString())}`} />
+        ) : null}
+        {onRoute ? <Detail icon="📍" text="From your usual spot" /> : null}
+      </Card>
+    </View>
+  );
+}
+
+/** One line of ride details, never cut off. */
+function Detail({ icon, text }: { icon: string; text: string }) {
+  return (
+    <View style={styles.detail}>
+      <ThemedText type="small" style={styles.detailIcon}>
+        {icon}
+      </ThemedText>
+      <ThemedText type="small" style={{ flex: 1 }}>
+        {text}
+      </ThemedText>
     </View>
   );
 }
@@ -793,7 +819,7 @@ function TimePanel({
   role: Role;
   value: Date | null;
   now: number;
-  onChange: (d: Date) => void;
+  onChange: (d: Date | null) => void;
 }) {
   const firstDay = new Date(now);
   firstDay.setHours(0, 0, 0, 0);
@@ -801,25 +827,47 @@ function TimePanel({
   lastDay.setDate(lastDay.getDate() + 14);
   // Without a time yet, start from the next common class time
   const start = value ?? defaultSearchTime(direction, now);
+  // Riders can search any time (no time filter); drivers always pick a day for their ride
+  const anyTime = role === 'riding' && !value;
   return (
     <View style={styles.timePanel}>
-      <WhenPicker
-        value={start}
-        onChange={onChange}
-        minimumDate={firstDay}
-        maximumDate={lastDay}
-        timeLabel={
-          role === 'driving'
-            ? direction === 'toCampus'
-              ? `Arrive at ${CAMPUS.name}`
-              : `Leave ${CAMPUS.name}`
-            : direction === 'toCampus'
-              ? `Arrive at ${CAMPUS.name} by`
-              : `Leave ${CAMPUS.name} after`
-        }
-      />
+      {role === 'riding' ? (
+        <Segmented
+          small
+          options={[
+            { value: 'any', label: 'Any time' },
+            { value: 'set', label: 'Set a time' },
+          ]}
+          value={anyTime ? 'any' : 'set'}
+          onChange={(v) => onChange(v === 'any' ? null : start)}
+        />
+      ) : null}
+      {anyTime ? null : (
+        <WhenPicker
+          value={start}
+          onChange={onChange}
+          minimumDate={firstDay}
+          maximumDate={lastDay}
+          timeLabel={
+            role === 'driving'
+              ? direction === 'toCampus'
+                ? `Arrive at ${CAMPUS.name}`
+                : `Leave ${CAMPUS.name}`
+              : direction === 'toCampus'
+                ? `Arrive at ${CAMPUS.name} by`
+                : `Leave ${CAMPUS.name} after`
+          }
+        />
+      )}
     </View>
   );
+}
+
+/** The same day as `d`, at the usual time for `direction` (8:30 am to Unitec, 4:30 pm home). */
+function sameDayAt(d: Date, direction: Direction) {
+  const next = new Date(d);
+  next.setHours(direction === 'toCampus' ? 8 : 16, 30, 0, 0);
+  return next;
 }
 
 /** 8:30 am (to Unitec) or 4:30 pm (from Unitec), today if still ahead, otherwise tomorrow. */
@@ -854,6 +902,7 @@ function RideList({
 }) {
   const theme = useTheme();
   const { now, routes } = useRides();
+  const swipe = useSwipeDown(onToggle);
   const ask = () =>
     router.push({
       pathname: '/offer',
@@ -884,62 +933,84 @@ function RideList({
   }
 
   return (
-    <Card style={[styles.shadow, styles.list]}>
-      <Pressable accessibilityRole="button" onPress={onToggle} style={styles.listHeader}>
-        <ThemedText type="smallBold">
-          {drivers.length === 1 ? '1 ride passes' : `${drivers.length} rides pass`} {rider.place}
-        </ThemedText>
-        <ThemedText type="small" themeColor="primary">
-          {open ? 'Hide list' : 'Show list'}
-        </ThemedText>
-      </Pressable>
-      {open ? (
-        <ScrollView style={styles.listScroll} nestedScrollEnabled>
-          {drivers.map((r, i) => {
-            const mine = myRequest(r);
-            const join = canJoin(routes, r, rider, now, seatsLeft(r));
-            const stopAt = join.ok ? join.stop?.at : undefined;
-            const added = join.ok ? Math.round(join.plan.totalMin - join.plan.directMin) : 0;
-            const left = seatsLeft(r);
-            return (
+    <Reanimated.View style={[styles.sheetWrap, swipe.style]}>
+      <Card style={[styles.shadow, styles.list]}>
+        {/* Pull the handle or the title down to close, like a standard bottom sheet */}
+        <GestureDetector gesture={swipe.gesture}>
+          <View style={styles.sheetTop}>
+            <View style={[styles.handle, { backgroundColor: theme.backgroundSelected }]} />
+            <View style={styles.listHeader}>
+              <ThemedText type="smallBold" style={{ flex: 1 }}>
+                {drivers.length === 1 ? '1 ride passes' : `${drivers.length} rides pass`}{' '}
+                {rider.place}
+              </ThemedText>
               <Pressable
-                key={r.id}
                 accessibilityRole="button"
-                onPress={() => onSelect(r.id)}
+                accessibilityLabel="Close the ride list"
+                onPress={onToggle}
+                hitSlop={8}
                 style={({ pressed }) => [
-                  styles.listRow,
-                  i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderColor: theme.border },
-                  pressed && { opacity: 0.6 },
+                  styles.closeBtn,
+                  { backgroundColor: theme.backgroundSelected, opacity: pressed ? 0.7 : 1 },
                 ]}>
-                <Avatar name={r.driver.name} size={32} />
-                <View style={{ flex: 1 }}>
-                  <ThemedText type="smallBold" numberOfLines={1}>
-                    {r.driver.name.split(' ')[0]} · {formatDay(r.departAt)} · {formatTripTime(r)}
-                  </ThemedText>
-                  <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
-                    {mine
-                      ? mine.status === 'accepted'
-                        ? '✓ You’re riding'
-                        : 'Request sent'
-                      : stopAt
-                        ? `${direction === 'toCampus' ? 'Pickup' : 'Drop-off'} ~${t(stopAt)}${added > 0 ? ` · +${added} min for them` : ''}`
-                        : `From ${r.place}`}
-                  </ThemedText>
-                </View>
-                <ThemedText type="small" themeColor="textSecondary">
-                  {left} seat{left === 1 ? '' : 's'}
+                <ThemedText type="smallBold" style={styles.closeIcon}>
+                  ✕
                 </ThemedText>
               </Pressable>
-            );
-          })}
-        </ScrollView>
-      ) : null}
-      <Pressable accessibilityRole="button" onPress={ask}>
-        <ThemedText type="small" themeColor="primary">
-          None suit you? 🙋 Ask for a lift
-        </ThemedText>
-      </Pressable>
-    </Card>
+            </View>
+          </View>
+        </GestureDetector>
+        {open ? (
+          <ScrollView style={styles.listScroll} nestedScrollEnabled>
+            {drivers.map((r, i) => {
+              const mine = myRequest(r);
+              const join = canJoin(routes, r, rider, now, seatsLeft(r));
+              const stopAt = join.ok ? join.stop?.at : undefined;
+              const added = join.ok ? Math.round(join.plan.totalMin - join.plan.directMin) : 0;
+              const left = seatsLeft(r);
+              return (
+                <Pressable
+                  key={r.id}
+                  accessibilityRole="button"
+                  onPress={() => onSelect(r.id)}
+                  style={({ pressed }) => [
+                    styles.listRow,
+                    i > 0 && {
+                      borderTopWidth: StyleSheet.hairlineWidth,
+                      borderColor: theme.border,
+                    },
+                    pressed && { opacity: 0.6 },
+                  ]}>
+                  <Avatar name={r.driver.name} size={32} />
+                  <View style={{ flex: 1 }}>
+                    <ThemedText type="smallBold" numberOfLines={2}>
+                      {r.driver.name.split(' ')[0]} · {formatDay(r.departAt)} · {formatTripTime(r)}
+                    </ThemedText>
+                    <ThemedText type="small" themeColor="textSecondary" numberOfLines={2}>
+                      {mine
+                        ? mine.status === 'accepted'
+                          ? '✓ You’re riding'
+                          : 'Request sent'
+                        : stopAt
+                          ? `${direction === 'toCampus' ? 'Pickup' : 'Drop-off'} ~${t(stopAt)}${added > 0 ? ` · +${added} min for them` : ''}`
+                          : `From ${r.place}`}
+                    </ThemedText>
+                  </View>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {left} seat{left === 1 ? '' : 's'}
+                  </ThemedText>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        ) : null}
+        <Pressable accessibilityRole="button" onPress={ask}>
+          <ThemedText type="small" themeColor="primary">
+            None suit you? 🙋 Ask for a lift
+          </ThemedText>
+        </Pressable>
+      </Card>
+    </Reanimated.View>
   );
 }
 
@@ -969,11 +1040,17 @@ function FilterButton({
           opacity: pressed ? 0.7 : 1,
         },
       ]}>
-      <ThemedText type="smallBold" numberOfLines={1}>
-        🔍 {title} {open ? '▴' : '▾'}
-      </ThemedText>
-      <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
-        {detail}
+      <ThemedText style={styles.filterIcon}>🔍</ThemedText>
+      <View style={{ flex: 1 }}>
+        <ThemedText type="smallBold" numberOfLines={1}>
+          {title}
+        </ThemedText>
+        <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+          {detail}
+        </ThemedText>
+      </View>
+      <ThemedText type="smallBold" themeColor="primary">
+        {open ? 'Done' : 'Change'}
       </ThemedText>
     </Pressable>
   );
@@ -1052,13 +1129,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Spacing.two,
   },
-  topRow: {
+  filterButton: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.two,
-  },
-  filterButton: {
-    flex: 1,
+    minHeight: 48,
     paddingHorizontal: Spacing.three,
     paddingVertical: 4,
     borderRadius: 16,
@@ -1082,7 +1157,7 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: MaxContentWidth,
     flexDirection: 'row',
-    alignItems: 'flex-end',
+    alignItems: 'center',
     gap: Spacing.two,
   },
   selected: {
@@ -1090,19 +1165,53 @@ const styles = StyleSheet.create({
     maxWidth: MaxContentWidth,
     gap: Spacing.two,
   },
-  label: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.three,
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
-    borderRadius: 999,
-    alignSelf: 'flex-start',
-    maxWidth: '100%',
-    boxShadow: '0 4px 16px rgba(0,0,0,0.18)',
-  },
   bellSpace: {
-    width: 52,
+    width: BELL_SIZE,
+  },
+  topColumn: {
+    gap: Spacing.two,
+  },
+  filterIcon: {
+    fontSize: 18,
+  },
+  back: {
+    alignSelf: 'flex-start',
+  },
+  details: {
+    gap: Spacing.two,
+  },
+  detail: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: Spacing.two,
+  },
+  detailIcon: {
+    width: 22,
+  },
+  // Standard round, icon-only close button (as on iOS / Android sheets)
+  closeBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  closeIcon: {
+    fontSize: 14,
+    lineHeight: 16,
+  },
+  sheetWrap: {
+    width: '100%',
+    maxWidth: MaxContentWidth,
+  },
+  sheetTop: {
+    gap: Spacing.two,
+  },
+  handle: {
+    alignSelf: 'center',
+    width: 40,
+    height: 5,
+    borderRadius: 3,
   },
   bottomCenter: {
     flex: 1,
@@ -1118,9 +1227,11 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
     alignItems: 'center',
   },
+  // Same height as the 🔔 so the bottom row lines up
   pill: {
+    minHeight: BELL_SIZE,
+    justifyContent: 'center',
     paddingHorizontal: Spacing.four,
-    paddingVertical: 14,
     borderRadius: 999,
     boxShadow: '0 4px 16px rgba(0,0,0,0.18)',
     maxWidth: '100%',

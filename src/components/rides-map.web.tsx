@@ -53,6 +53,7 @@ export function RidesMap({
   // Create the map once (client only)
   useEffect(() => {
     let cancelled = false;
+    let remeasure: ReturnType<typeof setTimeout> | undefined;
     import('leaflet').then((mod) => {
       const Lf = (mod as unknown as { default?: Leaflet }).default ?? (mod as Leaflet);
       if (cancelled || !el.current || map.current) return;
@@ -70,13 +71,29 @@ export function RidesMap({
       layer.current = Lf.layerGroup().addTo(m);
       map.current = m;
       // The container may still be animating in (e.g. inside a modal), so re-measure once laid out
-      setTimeout(() => m.invalidateSize(), 300);
+      remeasure = setTimeout(() => {
+        if (map.current === m) m.invalidateSize();
+      }, 300);
       setReady(true);
     });
     return () => {
       cancelled = true;
-      map.current?.remove();
+      // A map closed quickly (e.g. the spot picker) must not be touched afterwards, or Leaflet
+      // throws "Cannot read properties of undefined (reading '_leaflet_pos')"
+      clearTimeout(remeasure);
+      const m = map.current;
       map.current = null;
+      layer.current = null;
+      if (m) {
+        m.stop();
+        m.off();
+        // Leaflet finishes a zoom animation with a 250 ms timer that it runs even after remove(),
+        // which crashes ("_leaflet_pos") if the map closes mid-zoom, e.g. the spot picker closing
+        // straight after a pick. So when a zoom is running, remove the map once it has finished.
+        const zooming = (m as unknown as { _animatingZoom?: boolean })._animatingZoom;
+        if (zooming) setTimeout(() => m.remove(), 300);
+        else m.remove();
+      }
     };
   }, []);
 
