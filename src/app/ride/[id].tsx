@@ -1,7 +1,8 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import type { ComponentProps } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useState, type ComponentProps } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 
+import { ReportSheet, type ReportPerson } from '@/components/report-sheet';
 import { RequestCard } from '@/components/request-card';
 import { riderLook, RouteLine } from '@/components/ride-card';
 import { Screen } from '@/components/screen';
@@ -41,6 +42,7 @@ export default function RideDetailScreen() {
     routes,
   } = useRides();
   const ride = getRide(id);
+  const [reporting, setReporting] = useState(false);
 
   if (!ride) {
     return (
@@ -58,6 +60,13 @@ export default function RideDetailScreen() {
   const left = seatsLeft(ride);
   const past = isPast(ride, now);
   const driverFirst = ride.driver.name.split(' ')[0];
+  // Others on this ride (never you): the driver, and riders who asked or were accepted
+  const reportPeople: ReportPerson[] = [
+    ...(mine ? [] : [{ id: ride.driver.id, name: ride.driver.name, role: 'driver' }]),
+    ...ride.requests
+      .filter((q) => q.memberId !== ME)
+      .map((q) => ({ id: q.memberId, name: memberName(q.memberId), role: 'rider' })),
+  ].filter((p) => p.id !== ME);
   const riders = ride.requests.filter((q) => q.status === 'accepted');
   const pending = ride.requests.filter((q) => q.status === 'pending');
   const plan = planRide(routes, ride, acceptedStops(ride));
@@ -290,6 +299,21 @@ export default function RideDetailScreen() {
           </>
         )}
       </View>
+
+      {reportPeople.length > 0 ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setReporting(true)}
+          hitSlop={8}
+          style={styles.report}>
+          <ThemedText type="small" themeColor="textSecondary">
+            Report a problem
+          </ThemedText>
+        </Pressable>
+      ) : null}
+      {reporting ? (
+        <ReportSheet tripId={ride.id} people={reportPeople} onClose={() => setReporting(false)} />
+      ) : null}
     </Screen>
   );
 }
@@ -375,6 +399,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.two,
+  },
+  report: {
+    alignSelf: 'center',
+    paddingVertical: Spacing.two,
   },
   riders: {
     flexDirection: 'row',
