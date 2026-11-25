@@ -32,6 +32,8 @@ function codeError(message: string) {
     return 'That code is wrong or has expired. Check the latest email, or send a new code.';
   if (/rate limit|security purposes|after \d+ seconds/i.test(message))
     return 'Please wait a minute before asking for another code.';
+  if (/banned/i.test(message))
+    return 'This account has been suspended. If you think this is a mistake, contact the Uniwaka team.';
   if (/signups? not allowed/i.test(message)) return 'New sign-ups are closed right now.';
   return message;
 }
@@ -119,7 +121,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       email: email.trim().toLowerCase(),
       password,
     });
-    return { error: error?.message ?? null };
+    return { error: error ? codeError(error.message) : null };
   };
 
   const signUpWithPassword = async (email: string, password: string) => {
