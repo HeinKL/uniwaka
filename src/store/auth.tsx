@@ -12,11 +12,29 @@ type AuthContextValue = {
   session: Session | null;
   email: string | null;
   profile: Profile | null;
-  signIn: (email: string, password: string) => Promise<AuthResult>;
-  signUp: (email: string, password: string) => Promise<AuthResult & { needsConfirmation: boolean }>;
+  /** Emails a one-time sign-in code. Creates the account on first use (if the email is allowed). */
+  sendCode: (email: string) => Promise<AuthResult>;
+  /** Signs in with the emailed code; the auth listener then updates the session. */
+  verifyCode: (email: string, code: string) => Promise<AuthResult>;
+  /** Testing only (EXPO_PUBLIC_PASSWORD_SIGN_IN): password sign-in until the code email is set up. */
+  signInWithPassword: (email: string, password: string) => Promise<AuthResult>;
+  signUpWithPassword: (
+    email: string,
+    password: string,
+  ) => Promise<AuthResult & { needsConfirmation: boolean }>;
   signOut: () => Promise<void>;
   saveProfile: (profile: Profile) => Promise<AuthResult>;
 };
+
+/** Supabase's sign-in errors in plain words. The signup hook's own message is already plain. */
+function codeError(message: string) {
+  if (/expired|invalid/i.test(message) && /token|otp/i.test(message))
+    return 'That code is wrong or has expired. Check the latest email, or send a new code.';
+  if (/rate limit|security purposes|after \d+ seconds/i.test(message))
+    return 'Please wait a minute before asking for another code.';
+  if (/signups? not allowed/i.test(message)) return 'New sign-ups are closed right now.';
+  return message;
+}
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
@@ -79,13 +97,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const signIn = async (email: string, password: string) => {
-    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+  const sendCode = async (email: string) => {
+    const { error } = await supabase.auth.signInWithOtp({
+      email: email.trim().toLowerCase(),
+      options: { shouldCreateUser: true },
+    });
+    return { error: error ? codeError(error.message) : null };
+  };
+
+  const verifyCode = async (email: string, code: string) => {
+    const { error } = await supabase.auth.verifyOtp({
+      email: email.trim().toLowerCase(),
+      token: code.trim(),
+      type: 'email',
+    });
+    return { error: error ? codeError(error.message) : null };
+  };
+
+  const signInWithPassword = async (email: string, password: string) => {
+    const { error } = await supabase.auth.signInWithPassword({
+      email: email.trim().toLowerCase(),
+      password,
+    });
     return { error: error?.message ?? null };
   };
 
-  const signUp = async (email: string, password: string) => {
-    const { data, error } = await supabase.auth.signUp({ email: email.trim(), password });
+  const signUpWithPassword = async (email: string, password: string) => {
+    const { data, error } = await supabase.auth.signUp({
+      email: email.trim().toLowerCase(),
+      password,
+    });
     return { error: error?.message ?? null, needsConfirmation: !error && !data.session };
   };
 
@@ -113,8 +154,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         session,
         email: session?.user.email ?? null,
         profile,
-        signIn,
-        signUp,
+        sendCode,
+        verifyCode,
+        signInWithPassword,
+        signUpWithPassword,
         signOut,
         saveProfile,
       }}>

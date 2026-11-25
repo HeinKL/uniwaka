@@ -67,7 +67,7 @@ Rides and lift requests (`needs`) share `Trip`: a `direction` (`toCampus` / `fro
 - `saveProfile()` upserts the row, so it serves both onboarding and the Profile page's inline **Edit** form (name, neighbourhood, usual pickup spot; email is the sign-in and isn't editable). The edit form is part of the Profile screen, not a separate route.
 
 **[src/store/rides.tsx](src/store/rides.tsx)** (`useRides`)
-- Rides and needs live in Supabase. Schema: [supabase/migrations/](supabase/migrations/) `0001` profiles, `0002` trips and seat requests, `0003` pickup spots and timing safeguards, `0004` the lenient `request_seat` backstop, `0005` cancelled rides. Apply a new one with `npm run sql -- supabase/migrations/<file>`.
+- Rides and needs live in Supabase. Schema: [supabase/migrations/](supabase/migrations/) `0001` profiles, `0002` trips and seat requests, `0003` pickup spots and timing safeguards, `0004` the lenient `request_seat` backstop, `0005` cancelled rides, `0006` the Unitec-email signup hook. Apply a new one with `npm run sql -- supabase/migrations/<file>`.
   - `trips` holds both kinds: `kind = 'offer'` is a ride and `kind = 'request'` is a need. A request becomes `status = 'matched'` once a driver offers a lift.
   - `seat_requests` links riders to offers.
 - Loading: one embedded query fetches trips from the last 30 days and upcoming, with the owner's and riders' `profiles`. A Realtime subscription on both tables triggers a debounced refetch.
@@ -119,6 +119,13 @@ Detours use OSRM road times (see "Pickup timing" above). For launch, the plan is
 - Pin kinds are `driver` 🚗, `rider` 🙋, `campus` 🎓 and `me` 📍.
 - Pins sit at chosen pickup spots, never at anyone's live or home location.
 - Leaflet CSS "local resources" warnings during export are expected: they're for icons the map doesn't use.
+
+### Sign-in
+
+[src/app/sign-in.tsx](src/app/sign-in.tsx) is one screen for both signing in and joining, with no passwords: enter your email, then the code it receives (`sendCode` / `verifyCode` in the auth store, i.e. `signInWithOtp` + `verifyOtp` with `type: 'email'`). The first code creates the account.
+- **Who may join is decided on the server**, never in the app: the "Before User Created" auth hook `hook_before_user_created` ([0006_unitec_email_signup.sql](supabase/migrations/0006_unitec_email_signup.sql)) allows emails in `signup_allowed_domains` (`unitec.ac.nz`), or in `signup_testers`, or anyone while `signup_settings.open_signup` is true (the testing phase). The app shows the hook's refusal message as is. At launch: `update public.signup_settings set open_signup = false;` (no rebuild). The hook only runs for new accounts; existing ones can still sign in.
+- **Testing mode:** Supabase only sends codes (not links) through custom SMTP, which isn't set up yet, so `EXPO_PUBLIC_PASSWORD_SIGN_IN=true` (in `.env.local` and eas.json's `preview` env) swaps the screen for a password Sign in / Create account form (`signInWithPassword` / `signUpWithPassword`). Leave it unset in production builds. The signup hook applies to both.
+- Dashboard set-up (can't be done from SQL): enable the hook under Authentication → Hooks, and make the **Magic Link** email template show the code (`{{ .Token }}`). Supabase's built-in email sender only reaches the project's team members and a few emails an hour; other testers and launch need custom SMTP.
 
 ### Supabase
 
