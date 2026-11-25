@@ -11,9 +11,12 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
+import Reanimated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { RequestCard } from '@/components/request-card';
+import { useSwipeDown } from '@/components/swipe-down';
 import { riderLook } from '@/components/ride-card';
 import { ThemedText } from '@/components/themed-text';
 import { Badge, Card } from '@/components/ui';
@@ -55,45 +58,58 @@ const byDate = (a: { departAt: string }, b: { departAt: string }) =>
  * waiting for my answer. It's the only place that count appears. Tapping it opens the
  * notifications panel over the current page.
  */
-export function NotificationsButton() {
+/** The 🔔 button and its panel. Place it anywhere; `NotificationsButton` floats it on the tabs. */
+export function NotificationsBell() {
   const theme = useTheme();
-  const insets = useSafeAreaInsets();
   const { rides, now, routes } = useRides();
   const [open, setOpen] = useState(false);
+  const count = rides
+    .filter((r) => isMyRide(r) && !isPast(r, now))
+    .reduce((n, r) => n + freshPending(routes, r, now).length, 0);
+  return (
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={count ? `Notifications, ${count} waiting for you` : 'Notifications'}
+        onPress={() => setOpen(true)}
+        style={({ pressed }) => [
+          styles.bell,
+          { backgroundColor: theme.backgroundElement, opacity: pressed ? 0.8 : 1 },
+        ]}>
+        <ThemedText style={styles.bellIcon}>🔔</ThemedText>
+        <Badge count={count} style={styles.bellBadge} />
+      </Pressable>
+      {open ? <NotificationsPanel onClose={() => setOpen(false)} /> : null}
+    </>
+  );
+}
+
+/** Size of the 🔔 button, so screens can line other buttons up with it. */
+export const BELL_SIZE = 52;
+
+/**
+ * The app-wide 🔔: floats bottom-right on every tab. Home hides it (`useHideBell`) and places
+ * its own `NotificationsBell` in its bottom row, so it lines up with Home's main button.
+ */
+export function NotificationsButton() {
+  const insets = useSafeAreaInsets();
   const hidden = useSyncExternalStore(
     subscribeBell,
     () => bellHidden,
     () => false,
   );
-  const count = rides
-    .filter((r) => isMyRide(r) && !isPast(r, now))
-    .reduce((n, r) => n + freshPending(routes, r, now).length, 0);
-
   return (
-    <>
-      <View
-        pointerEvents="box-none"
-        style={[
-          styles.anchor,
-          hidden && styles.hidden,
-          { bottom: insets.bottom + BottomTabInset + Spacing.two },
-        ]}>
-        <View pointerEvents="box-none" style={styles.lane}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={count ? `Notifications, ${count} waiting for you` : 'Notifications'}
-            onPress={() => setOpen(true)}
-            style={({ pressed }) => [
-              styles.bell,
-              { backgroundColor: theme.backgroundElement, opacity: pressed ? 0.8 : 1 },
-            ]}>
-            <ThemedText style={styles.bellIcon}>🔔</ThemedText>
-            <Badge count={count} style={styles.bellBadge} />
-          </Pressable>
-        </View>
+    <View
+      pointerEvents="box-none"
+      style={[
+        styles.anchor,
+        hidden && styles.hidden,
+        { bottom: insets.bottom + BottomTabInset + Spacing.two },
+      ]}>
+      <View pointerEvents="box-none" style={styles.lane}>
+        <NotificationsBell />
       </View>
-      {open ? <NotificationsPanel onClose={() => setOpen(false)} /> : null}
-    </>
+    </View>
   );
 }
 
@@ -167,135 +183,148 @@ function NotificationsPanel({ onClose }: { onClose: () => void }) {
     }).start(() => onClose());
   };
 
+  const swipe = useSwipeDown(close);
+
   // Wide screens (web, tablets) get a centred card; phones a sheet from the bottom
   const wide = width >= 700;
   const waitingCount = toAnswer.reduce((n, r) => n + freshPending(routes, r, now).length, 0);
 
   return (
     <Modal visible transparent animationType="none" onRequestClose={close}>
-      <View style={[styles.frame, wide && styles.frameWide]}>
-        <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, { opacity: anim }]}>
-          <Pressable
-            accessibilityLabel="Close notifications"
-            style={StyleSheet.absoluteFill}
-            onPress={close}
-          />
-        </Animated.View>
-        <Animated.View
-          accessibilityViewIsModal
-          style={[
-            styles.sheet,
-            wide ? styles.sheetWide : styles.sheetPhone,
-            {
-              backgroundColor: theme.background,
-              paddingBottom: wide ? Spacing.three : insets.bottom + Spacing.three,
-              maxHeight: height * (wide ? 0.8 : 0.85),
-              opacity: wide ? anim : 1,
-              transform: [
-                {
-                  translateY: anim.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [wide ? 24 : height * 0.6, 0],
-                  }),
-                },
-              ],
-            },
-          ]}>
-          {wide ? null : (
-            <View style={[styles.handle, { backgroundColor: theme.backgroundSelected }]} />
-          )}
-          <View style={styles.header}>
-            <View style={{ flex: 1 }}>
-              <ThemedText style={styles.title}>Notifications</ThemedText>
-              <ThemedText type="small" themeColor="textSecondary">
-                {waitingCount
-                  ? `${waitingCount} waiting for your answer`
-                  : mySeats.length
-                    ? 'Nothing to answer right now'
-                    : 'You’re all caught up'}
-              </ThemedText>
-            </View>
+      {/* A Modal needs its own gesture root (Android) */}
+      <GestureHandlerRootView style={styles.fill}>
+        <View style={[styles.frame, wide && styles.frameWide]}>
+          <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, { opacity: anim }]}>
             <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Close"
+              accessibilityLabel="Close notifications"
+              style={StyleSheet.absoluteFill}
               onPress={close}
-              hitSlop={8}
-              style={({ pressed }) => [
-                styles.closeBtn,
-                { backgroundColor: theme.backgroundElement, opacity: pressed ? 0.7 : 1 },
+            />
+          </Animated.View>
+          <Reanimated.View style={[wide ? styles.dragWide : styles.dragPhone, swipe.style]}>
+            <Animated.View
+              accessibilityViewIsModal
+              style={[
+                styles.sheet,
+                wide ? styles.sheetWide : styles.sheetPhone,
+                {
+                  backgroundColor: theme.background,
+                  paddingBottom: wide ? Spacing.three : insets.bottom + Spacing.three,
+                  maxHeight: height * (wide ? 0.8 : 0.85),
+                  opacity: wide ? anim : 1,
+                  transform: [
+                    {
+                      // Slide in / out (the finger's drag moves the wrapper around it)
+                      translateY: anim.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [wide ? 24 : height * 0.6, 0],
+                      }),
+                    },
+                  ],
+                },
               ]}>
-              <ThemedText type="smallBold">✕</ThemedText>
-            </Pressable>
-          </View>
+              {/* Pull the handle or the title down to close */}
+              <GestureDetector gesture={swipe.gesture}>
+                <View>
+                  {wide ? null : (
+                    <View style={[styles.handle, { backgroundColor: theme.backgroundSelected }]} />
+                  )}
+                  <View style={styles.header}>
+                    <View style={{ flex: 1 }}>
+                      <ThemedText style={styles.title}>Notifications</ThemedText>
+                      <ThemedText type="small" themeColor="textSecondary">
+                        {waitingCount
+                          ? `${waitingCount} waiting for your answer`
+                          : mySeats.length
+                            ? 'Nothing to answer right now'
+                            : 'You’re all caught up'}
+                      </ThemedText>
+                    </View>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Close"
+                      onPress={close}
+                      hitSlop={8}
+                      style={({ pressed }) => [
+                        styles.closeBtn,
+                        { backgroundColor: theme.backgroundElement, opacity: pressed ? 0.7 : 1 },
+                      ]}>
+                      <ThemedText type="smallBold">✕</ThemedText>
+                    </Pressable>
+                  </View>
+                </View>
+              </GestureDetector>
 
-          <ScrollView contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
-            {toAnswer.length === 0 && mySeats.length === 0 ? (
-              <View style={styles.empty}>
-                <ThemedText style={styles.emptyIcon}>🔔</ThemedText>
-                <ThemedText type="small" themeColor="textSecondary" style={styles.center}>
-                  Requests to join your rides, and answers to your own requests, show up here.
-                </ThemedText>
-              </View>
-            ) : null}
+              <ScrollView contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
+                {toAnswer.length === 0 && mySeats.length === 0 ? (
+                  <View style={styles.empty}>
+                    <ThemedText style={styles.emptyIcon}>🔔</ThemedText>
+                    <ThemedText type="small" themeColor="textSecondary" style={styles.center}>
+                      Requests to join your rides, and answers to your own requests, show up here.
+                    </ThemedText>
+                  </View>
+                ) : null}
 
-            {toAnswer.length ? (
-              <View style={styles.section}>
-                <ThemedText type="smallBold" themeColor="textSecondary" style={styles.label}>
-                  Waiting for your answer
-                </ThemedText>
-                {toAnswer.map((r) => (
-                  <RequestCard key={r.id} ride={r} withRide />
-                ))}
-              </View>
-            ) : null}
+                {toAnswer.length ? (
+                  <View style={styles.section}>
+                    <ThemedText type="smallBold" themeColor="textSecondary" style={styles.label}>
+                      Waiting for your answer
+                    </ThemedText>
+                    {toAnswer.map((r) => (
+                      <RequestCard key={r.id} ride={r} withRide />
+                    ))}
+                  </View>
+                ) : null}
 
-            {mySeats.length ? (
-              <View style={styles.section}>
-                <ThemedText type="smallBold" themeColor="textSecondary" style={styles.label}>
-                  Your seats
-                </ThemedText>
-                <Card style={styles.seats}>
-                  {mySeats.map((r, i) => {
-                    const n = seatLine(r);
-                    return (
-                      <Pressable
-                        key={r.id}
-                        accessibilityRole="button"
-                        onPress={() => {
-                          onClose();
-                          router.push({ pathname: '/ride/[id]', params: { id: r.id } });
-                        }}
-                        style={({ pressed }) => [
-                          styles.row,
-                          i > 0 && {
-                            borderTopWidth: StyleSheet.hairlineWidth,
-                            borderColor: theme.border,
-                          },
-                          pressed && { opacity: 0.6 },
-                        ]}>
-                        <View style={[styles.rowIcon, { backgroundColor: n.tone.bg }]}>
-                          <ThemedText style={{ color: n.tone.fg, fontWeight: 700 }}>
-                            {n.icon}
-                          </ThemedText>
-                        </View>
-                        <View style={{ flex: 1 }}>
-                          <ThemedText type="smallBold">{n.title}</ThemedText>
-                          <ThemedText type="small" themeColor="textSecondary" numberOfLines={2}>
-                            {n.body}
-                          </ThemedText>
-                        </View>
-                        <ThemedText type="small" themeColor="textSecondary">
-                          ›
-                        </ThemedText>
-                      </Pressable>
-                    );
-                  })}
-                </Card>
-              </View>
-            ) : null}
-          </ScrollView>
-        </Animated.View>
-      </View>
+                {mySeats.length ? (
+                  <View style={styles.section}>
+                    <ThemedText type="smallBold" themeColor="textSecondary" style={styles.label}>
+                      Your seats
+                    </ThemedText>
+                    <Card style={styles.seats}>
+                      {mySeats.map((r, i) => {
+                        const n = seatLine(r);
+                        return (
+                          <Pressable
+                            key={r.id}
+                            accessibilityRole="button"
+                            onPress={() => {
+                              onClose();
+                              router.push({ pathname: '/ride/[id]', params: { id: r.id } });
+                            }}
+                            style={({ pressed }) => [
+                              styles.row,
+                              i > 0 && {
+                                borderTopWidth: StyleSheet.hairlineWidth,
+                                borderColor: theme.border,
+                              },
+                              pressed && { opacity: 0.6 },
+                            ]}>
+                            <View style={[styles.rowIcon, { backgroundColor: n.tone.bg }]}>
+                              <ThemedText style={{ color: n.tone.fg, fontWeight: 700 }}>
+                                {n.icon}
+                              </ThemedText>
+                            </View>
+                            <View style={{ flex: 1 }}>
+                              <ThemedText type="smallBold">{n.title}</ThemedText>
+                              <ThemedText type="small" themeColor="textSecondary" numberOfLines={2}>
+                                {n.body}
+                              </ThemedText>
+                            </View>
+                            <ThemedText type="small" themeColor="textSecondary">
+                              ›
+                            </ThemedText>
+                          </Pressable>
+                        );
+                      })}
+                    </Card>
+                  </View>
+                ) : null}
+              </ScrollView>
+            </Animated.View>
+          </Reanimated.View>
+        </View>
+      </GestureHandlerRootView>
     </Modal>
   );
 }
@@ -318,9 +347,9 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
   },
   bell: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
+    width: BELL_SIZE,
+    height: BELL_SIZE,
+    borderRadius: BELL_SIZE / 2,
     alignItems: 'center',
     justifyContent: 'center',
     boxShadow: '0 4px 16px rgba(0,0,0,0.18)',
@@ -331,6 +360,16 @@ const styles = StyleSheet.create({
   bellBadge: {
     top: -4,
     right: -4,
+  },
+  fill: {
+    flex: 1,
+  },
+  dragPhone: {
+    width: '100%',
+  },
+  dragWide: {
+    width: '100%',
+    alignItems: 'center',
   },
   frame: {
     flex: 1,
