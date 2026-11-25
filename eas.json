@@ -6,8 +6,13 @@
   "build": {
     "preview": {
       "distribution": "internal",
-      "android": { "buildType": "apk" },
-      "environment": "preview"
+      "android": {
+        "buildType": "apk"
+      },
+      "environment": "preview",
+      "env": {
+        "EXPO_PUBLIC_PASSWORD_SIGN_IN": "true"
+      }
     },
     "production": {
       "autoIncrement": true,
