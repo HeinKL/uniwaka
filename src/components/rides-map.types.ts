@@ -38,13 +38,13 @@ export type RidesMapProps = {
   /** Space to keep clear when framing `fitTo`. Defaults to Home's overlay cards. */
   padding?: MapPadding;
   /**
-   * Where the "© OpenStreetMap contributors" credit sits on phones (web's Leaflet shows its own).
-   * Give `bottom` or `top` so it stays clear of the screen's own cards and buttons.
+   * Keeps the map's credit clear of the screen's own cards and buttons. On phones, `bottom` lifts
+   * the Google / Apple logo above the bottom cards; web's Leaflet shows its own credit.
    */
   attribution?: { top?: number; bottom?: number };
 };
 
-/** The same OpenStreetMap tiles on every platform (fair use only: swap for a tile provider at launch). */
+/** OpenStreetMap tiles for the web map (fair use only: swap for a tile provider at launch). Phones use their built-in map. */
 export const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 
 /** Fill and ring colours for a pin (theme colours passed in). */

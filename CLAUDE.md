@@ -113,8 +113,8 @@ Detours use OSRM road times (see "Pickup timing" above). For launch, the plan is
 
 [src/components/rides-map.tsx](src/components/rides-map.tsx) has two platform files behind one props type in `rides-map.types.ts`. It takes `pins`, a `route` (a road path from `routes.line()` / `rideLine()`), `fitTo` points and `padding` to frame, plus optional draggable pins (`onPinDrag`) and `onMapPress` for the spot picker. Home measures its overlay cards and passes them as `padding` so pins never sit under a card.
 
-- **Every platform shows the same OpenStreetMap tiles** (`TILE_URL` in `rides-map.types.ts`). **Native** uses `react-native-maps` (works in Expo Go) with a `UrlTile` layer that replaces the base map: `shouldReplaceMapContent` hides Apple Maps on iOS, `mapType="none"` hides Google Maps on Android. It draws the required "© OpenStreetMap contributors" credit itself; screens place it with the `attribution` prop (`{ bottom }` or `{ top }`) so it stays clear of their cards. The public OSM tile server is fair use only: switch `TILE_URL` to a tile provider before launch.
-- **Web** (`.web.tsx`) uses Leaflet with OpenStreetMap tiles. Leaflet is imported lazily because it needs `window`.
+- **Phones use their built-in base map** (Google Maps on Android with `GOOGLE_MAPS_ANDROID_API_KEY`, Apple Maps on iOS) through `react-native-maps` (works in Expo Go). OpenStreetMap's public tile server blocks app traffic ("Access blocked" tiles), so don't add a `UrlTile` with it. The `attribution` prop's `bottom` becomes `mapPadding`, lifting the Google / Apple logo above a screen's bottom cards. The Google key is restricted to the Maps SDK for Android and the EAS signing certificate of `nz.uniwaka.app`.
+- **Web** (`.web.tsx`) uses Leaflet with OpenStreetMap tiles (`TILE_URL` in `rides-map.types.ts`; fair use only, switch to a tile provider before launch). Leaflet is imported lazily because it needs `window`.
 - Never import `react-native-maps` from shared code.
 - Pin kinds are `driver` 🚗, `rider` 🙋, `campus` 🎓 and `me` 📍.
 - Pins sit at chosen pickup spots, never at anyone's live or home location.

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { PixelRatio, Platform, StyleSheet, Text, View } from 'react-native';
-import MapView, { Marker, Polyline, UrlTile } from 'react-native-maps';
+import MapView, { Marker, Polyline } from 'react-native-maps';
 
 import { useTheme } from '@/hooks/use-theme';
 
@@ -9,12 +9,15 @@ import {
   MAP_PADDING,
   pinColors,
   SELECTED_RING,
-  TILE_URL,
   PIN_EMOJI,
   type RidesMapProps,
 } from './rides-map.types';
 
-/** Native map: Apple Maps on iOS, Google Maps on Android (works in Expo Go). */
+/**
+ * Native map: Apple Maps on iOS, Google Maps on Android (works in Expo Go). Phones use their own
+ * base map because OpenStreetMap's public tile servers block app traffic ("Access blocked");
+ * the web map keeps the OpenStreetMap tiles.
+ */
 export function RidesMap({
   pins,
   selectedId,
@@ -68,26 +71,17 @@ export function RidesMap({
         onMapReady={() => fit(false)}
         showsMyLocationButton={false}
         toolbarEnabled={false}
-        // Show only the OpenStreetMap tiles below, like the web map: no Google base map on Android
-        // (Apple's is hidden by the tile layer's shouldReplaceMapContent on iOS)
-        mapType={Platform.OS === 'android' ? 'none' : 'standard'}
+        mapType="standard"
         showsPointsOfInterests={false}
-        // Always light: the OpenStreetMap tiles are light, so while new tiles load (zooming,
-        // panning) the gaps show the light map background instead of a black flash in dark mode
+        // Always light, so the pins' colours read the same in dark mode
         userInterfaceStyle="light"
+        // Keeps the map provider's logo and legal link clear of the screen's bottom cards
+        mapPadding={{ top: 0, left: 0, right: 0, bottom: attribution?.bottom ?? 0 }}
         onPress={(e) => {
           if (e.nativeEvent.action === 'marker-press') return;
           onSelect(null);
           onMapPress?.(e.nativeEvent.coordinate);
         }}>
-        <UrlTile
-          urlTemplate={TILE_URL}
-          maximumZ={19}
-          // The highest zoom the tile server has; beyond it, tiles are scaled up instead of missing
-          maximumNativeZ={19}
-          shouldReplaceMapContent
-          zIndex={-1}
-        />
         {route ? (
           <Polyline
             coordinates={route}
@@ -125,34 +119,11 @@ export function RidesMap({
           );
         })}
       </MapView>
-      {/* OpenStreetMap's licence requires visible credit */}
-      <View
-        pointerEvents="none"
-        style={[
-          styles.credit,
-          attribution?.top !== undefined
-            ? { top: attribution.top }
-            : { bottom: attribution?.bottom ?? 4 },
-        ]}>
-        <Text style={styles.creditText}>© OpenStreetMap contributors</Text>
-      </View>
     </>
   );
 }
 
 const styles = StyleSheet.create({
-  credit: {
-    position: 'absolute',
-    left: 8,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
-    backgroundColor: 'rgba(255,255,255,0.8)',
-  },
-  creditText: {
-    fontSize: 10,
-    color: '#333',
-  },
   pin: {
     width: 36,
     height: 36,
