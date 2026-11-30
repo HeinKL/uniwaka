@@ -13,6 +13,12 @@ import {
   type RidesMapProps,
 } from './rides-map.types';
 
+/** Google Maps style that hides shop, café, park and transit icons, keeping the map uncluttered. */
+const HIDE_PLACES = [
+  { featureType: 'poi', stylers: [{ visibility: 'off' }] },
+  { featureType: 'transit', elementType: 'labels.icon', stylers: [{ visibility: 'off' }] },
+];
+
 /**
  * Native map: Apple Maps on iOS, Google Maps on Android (works in Expo Go). Phones use their own
  * base map because OpenStreetMap's public tile servers block app traffic ("Access blocked");
@@ -73,6 +79,8 @@ export function RidesMap({
         toolbarEnabled={false}
         mapType="standard"
         showsPointsOfInterests={false}
+        // Google ignores the line above, so hide its business and place icons with a style
+        customMapStyle={Platform.OS === 'android' ? HIDE_PLACES : undefined}
         // Always light, so the pins' colours read the same in dark mode
         userInterfaceStyle="light"
         // Keeps the map provider's logo and legal link clear of the screen's bottom cards
