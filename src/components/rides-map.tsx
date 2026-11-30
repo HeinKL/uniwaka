@@ -33,7 +33,6 @@ export function RidesMap({
   onPinDrag,
   onMapPress,
   padding = MAP_PADDING,
-  attribution,
 }: RidesMapProps) {
   const theme = useTheme();
   const ref = useRef<MapView>(null);
@@ -83,8 +82,6 @@ export function RidesMap({
         customMapStyle={Platform.OS === 'android' ? HIDE_PLACES : undefined}
         // Always light, so the pins' colours read the same in dark mode
         userInterfaceStyle="light"
-        // Keeps the map provider's logo and legal link clear of the screen's bottom cards
-        mapPadding={{ top: 0, left: 0, right: 0, bottom: attribution?.bottom ?? 0 }}
         onPress={(e) => {
           if (e.nativeEvent.action === 'marker-press') return;
           onSelect(null);

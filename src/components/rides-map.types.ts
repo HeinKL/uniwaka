@@ -38,8 +38,9 @@ export type RidesMapProps = {
   /** Space to keep clear when framing `fitTo`. Defaults to Home's overlay cards. */
   padding?: MapPadding;
   /**
-   * Keeps the map's credit clear of the screen's own cards and buttons. On phones, `bottom` lifts
-   * the Google / Apple logo above the bottom cards; web's Leaflet shows its own credit.
+   * Where the map's credit sits, clear of the screen's own cards. Phones show the Google / Apple
+   * logo at the bottom left themselves (adding mapPadding would skew fitting the pins), so this
+   * is currently unused there; web's Leaflet shows its own credit.
    */
   attribution?: { top?: number; bottom?: number };
 };
