@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { PixelRatio, Platform, StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 import MapView, { Marker, Polyline } from 'react-native-maps';
 
 import { useTheme } from '@/hooks/use-theme';
@@ -42,18 +42,8 @@ export function RidesMap({
 
   const fit = (animated: boolean) => {
     if (fitRef.current.length === 0) return;
-    // Android takes edge padding in pixels, iOS in points
-    const scale = Platform.OS === 'android' ? PixelRatio.get() : 1;
-    const p = paddingRef.current;
-    ref.current?.fitToCoordinates(fitRef.current, {
-      edgePadding: {
-        top: p.top * scale,
-        bottom: p.bottom * scale,
-        left: p.left * scale,
-        right: p.right * scale,
-      },
-      animated,
-    });
+    // Padding is in points on both platforms: react-native-maps scales it to pixels on Android
+    ref.current?.fitToCoordinates(fitRef.current, { edgePadding: paddingRef.current, animated });
   };
 
   // Keep the latest points, and re-frame only when they actually change
