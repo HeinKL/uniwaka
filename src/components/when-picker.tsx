@@ -19,6 +19,7 @@ export function WhenPicker({
   minimumDate,
   maximumDate,
   timeLabel,
+  timeOnly,
 }: WhenPickerProps) {
   const theme = useTheme();
   const scheme = useColorScheme();
@@ -33,15 +34,17 @@ export function WhenPicker({
     };
     return (
       <View style={styles.row}>
-        <Box label="Day">
-          <DateTimePicker
-            {...common}
-            mode="date"
-            minimumDate={minimumDate}
-            maximumDate={maximumDate}
-            onValueChange={(_, d) => onChange(withDate(value, d))}
-          />
-        </Box>
+        {timeOnly ? null : (
+          <Box label="Day">
+            <DateTimePicker
+              {...common}
+              mode="date"
+              minimumDate={minimumDate}
+              maximumDate={maximumDate}
+              onValueChange={(_, d) => onChange(withDate(value, d))}
+            />
+          </Box>
+        )}
         <Box label={timeLabel}>
           <DateTimePicker
             {...common}
@@ -68,9 +71,11 @@ export function WhenPicker({
 
   return (
     <View style={styles.row}>
-      <Box label="Day">
-        <FieldButton text={formatPickerDay(value)} onPress={() => open('date')} />
-      </Box>
+      {timeOnly ? null : (
+        <Box label="Day">
+          <FieldButton text={formatPickerDay(value)} onPress={() => open('date')} />
+        </Box>
+      )}
       <Box label={timeLabel}>
         <FieldButton text={formatTime(value.toISOString())} onPress={() => open('time')} />
       </Box>

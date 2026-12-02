@@ -7,6 +7,8 @@ export type WhenPickerProps = {
   maximumDate: Date;
   /** Label for the time field, e.g. "Arrive at Unitec" */
   timeLabel: string;
+  /** Show only the time field (the day is chosen some other way, e.g. chips) */
+  timeOnly?: boolean;
 };
 
 /** Keep `value`'s time but move it to `day`'s date. */

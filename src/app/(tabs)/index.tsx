@@ -20,11 +20,11 @@ import { BELL_SIZE, NotificationsBell, useHideBell } from '@/components/notifica
 import { RidesMap } from '@/components/rides-map';
 import { useTopInset } from '@/components/screen';
 import type { MapPin } from '@/components/rides-map.types';
-import { SpotPicker, spotCoord, type SpotValue } from '@/components/spot-picker';
+import { FilterPage, sameDayAt, type Filter } from '@/components/filter-page';
+import { SpotPicker, spotCoord } from '@/components/spot-picker';
 import { useSwipeDown } from '@/components/swipe-down';
 import { ThemedText } from '@/components/themed-text';
-import { Avatar, Button, Card, Segmented } from '@/components/ui';
-import { WhenPicker } from '@/components/when-picker';
+import { Avatar, Button, Card } from '@/components/ui';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 import { CAMPUS, DIRECTION_LABEL, endpoints, meetingPoint, routeOf } from '@/data/campus';
 import { nearbyName, PLACES } from '@/data/places';
@@ -54,13 +54,6 @@ import {
 } from '@/utils/timing';
 
 type Role = Mode;
-type Filter = {
-  direction: Direction;
-  /** Rider: pickup spot. Driver without a ride then: start / destination. null = automatic */
-  spot: SpotValue | null;
-  /** Rider: arrive by / leave after. Driver: which day and time to show. null = any time / today */
-  at: Date | null;
-};
 
 const CAMPUS_PIN_ID = 'campus';
 const ME_PIN_ID = 'me';
@@ -109,8 +102,6 @@ export default function HomeScreen() {
       driving: { direction: d, spot: null, at: null },
     };
   });
-  const [pickingSpot, setPickingSpot] = useState(false);
-  const [editingTime, setEditingTime] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
   const [sheet, setSheet] = useState<'rides' | null>(null);
 
@@ -120,7 +111,6 @@ export default function HomeScreen() {
 
   if (!profile) return null;
 
-  const { direction, spot: searchSpot, at: searchAt } = filters[role];
   const setFilter = (patch: Partial<Filter>, forRole: Role = role) => {
     setFilters((fs) => {
       const cur = fs[forRole];
@@ -139,80 +129,115 @@ export default function HomeScreen() {
   const usualSpot = PLACES[profile.routeFrom as keyof typeof PLACES];
   const hereSpot: Coord = location.fallback ? (usualSpot ?? CAMPUS.coord) : location.center;
 
-  const upcoming = <T extends { departAt: string; direction: Direction }>(xs: T[]) =>
-    xs.filter((x) => !isPast(x, now) && x.direction === direction).sort(byDate);
+  /**
+   * Everything the map shows for a set of filters: my reference ride or spot, and who matches.
+   * Used for the map itself and to preview a search ("Show 5 rides") before it's applied.
+   */
+  const matchFor = (f: Filter) => {
+    const { direction, spot: searchSpot, at: searchAt } = f;
+    const upcoming = <T extends { departAt: string; direction: Direction }>(xs: T[]) =>
+      xs.filter((x) => !isPast(x, now) && x.direction === direction).sort(byDate);
 
-  // My reference trip in this direction: what I've posted (the one closest to the searched
-  // day and time, if any), or a "what if" from my spot
-  const myRides = upcoming(rides.filter(isMyRide));
-  const searchMs = searchAt?.getTime();
-  const myRide =
-    searchAt && searchMs !== undefined
-      ? myRides
-          .filter((r) => new Date(r.departAt).toDateString() === searchAt.toDateString())
-          .sort(
-            (a, b) =>
-              Math.abs(new Date(a.departAt).getTime() - searchMs) -
-              Math.abs(new Date(b.departAt).getTime() - searchMs),
-          )[0]
-      : // Drivers who haven't picked a time see today
-        myRides.find((r) => new Date(r.departAt).toDateString() === new Date(now).toDateString());
-  const myNeed = upcoming(needs.filter(isMyNeed))[0];
-  // A searched spot: the rider's pickup, or the driver's start when they have no ride then
-  const searched =
-    searchSpot && (role === 'riding' || !myRide) ? spotCoord(searchSpot, hereSpot) : null;
-  // Search spot: what was chosen in the filter, else where I am (or my usual spot). My own lift
-  // request is shown as a pin but never silently changes the search.
-  const mySpot =
-    role === 'driving' ? (myRide?.spot ?? searched ?? hereSpot) : (searched ?? hereSpot);
-  const myTrip = { direction, spot: mySpot };
+    // My reference trip in this direction: what I've posted (the one closest to the searched
+    // day and time, if any), or a "what if" from my spot
+    const myRides = upcoming(rides.filter(isMyRide));
+    const searchMs = searchAt?.getTime();
+    const myRide =
+      searchAt && searchMs !== undefined
+        ? myRides
+            .filter((r) => new Date(r.departAt).toDateString() === searchAt.toDateString())
+            .sort(
+              (a, b) =>
+                Math.abs(new Date(a.departAt).getTime() - searchMs) -
+                Math.abs(new Date(b.departAt).getTime() - searchMs),
+            )[0]
+        : // Drivers who haven't picked a time see today
+          myRides.find((r) => new Date(r.departAt).toDateString() === new Date(now).toDateString());
+    const myNeed = upcoming(needs.filter(isMyNeed))[0];
+    // A searched spot: the rider's pickup, or the driver's start when they have no ride then
+    const searched =
+      searchSpot && (role === 'riding' || !myRide) ? spotCoord(searchSpot, hereSpot) : null;
+    // Search spot: what was chosen in the filter, else where I am (or my usual spot). My own lift
+    // request is shown as a pin but never silently changes the search.
+    const mySpot =
+      role === 'driving' ? (myRide?.spot ?? searched ?? hereSpot) : (searched ?? hereSpot);
+    const myTrip = { direction, spot: mySpot };
 
-  // Where I'd be picked up, and the name others see for it
-  const myStop: Stop = {
-    memberId: ME,
-    place:
-      (searched && searchSpot?.place) ||
-      // 2. Driver view: my ride's spot, never my rider request's
-      (role === 'driving' && myRide ? myRide.place : '') ||
-      (location.test && testLocation
-        ? testLocation.name
-        : location.fallback && usualSpot
-          ? profile.routeFrom
-          : nearbyName(mySpot)),
-    spot: mySpot,
+    // Where I'd be picked up, and the name others see for it
+    const myStop: Stop = {
+      memberId: ME,
+      place:
+        (searched && searchSpot?.place) ||
+        // 2. Driver view: my ride's spot, never my rider request's
+        (role === 'driving' && myRide ? myRide.place : '') ||
+        (location.test && testLocation
+          ? testLocation.name
+          : location.fallback && usualSpot
+            ? profile.routeFrom
+            : nearbyName(mySpot)),
+      spot: mySpot,
+    };
+
+    // The time I need to be at / leave Unitec: my search, else my own lift request, else any time
+    const riderAt = searchAt?.toISOString();
+
+    // Riding: drivers on my way who can still take me (seats, their extra-time limit, request
+    // cutoff) and, if I've asked for a lift, whose time at Unitec suits mine.
+    const drivers =
+      role === 'riding'
+        ? upcoming(rides).filter(
+            (r) =>
+              !isMyRide(r) &&
+              !r.cancelled &&
+              onDriversWay(routes, r, myTrip) &&
+              (myRequest(r) || canJoin(routes, r, myStop, now, seatsLeft(r)).ok) &&
+              (!riderAt || timeFits(direction, r.departAt, riderAt)),
+          )
+        : [];
+    // Driving: riders on my way whose time suits my ride (or the searched time); with no
+    // ride and no time chosen, anyone asking for today
+    const driverAt = myRide?.departAt ?? searchAt?.toISOString();
+    const today = new Date(now).toDateString();
+    const riders =
+      role === 'driving'
+        ? upcoming(needs).filter(
+            (n) =>
+              !isMyNeed(n) &&
+              onDriversWay(routes, myTrip, n) &&
+              (driverAt
+                ? timeFits(direction, driverAt, n.departAt)
+                : new Date(n.departAt).toDateString() === today),
+          )
+        : [];
+    return {
+      direction,
+      searchSpot,
+      searchAt,
+      myRide,
+      myNeed,
+      searched,
+      mySpot,
+      myTrip,
+      myStop,
+      riderAt,
+      drivers,
+      riders,
+    };
   };
-
-  // The time I need to be at / leave Unitec: my search, else my own lift request, else any time
-  const riderAt = searchAt?.toISOString();
-
-  // Riding: drivers on my way who can still take me (seats, their extra-time limit, request
-  // cutoff) and, if I've asked for a lift, whose time at Unitec suits mine.
-  const drivers =
-    role === 'riding'
-      ? upcoming(rides).filter(
-          (r) =>
-            !isMyRide(r) &&
-            !r.cancelled &&
-            onDriversWay(routes, r, myTrip) &&
-            (myRequest(r) || canJoin(routes, r, myStop, now, seatsLeft(r)).ok) &&
-            (!riderAt || timeFits(direction, r.departAt, riderAt)),
-        )
-      : [];
-  // Driving: riders on my way whose time suits my ride (or the searched time); with no
-  // ride and no time chosen, anyone asking for today
-  const driverAt = myRide?.departAt ?? searchAt?.toISOString();
-  const today = new Date(now).toDateString();
-  const riders =
-    role === 'driving'
-      ? upcoming(needs).filter(
-          (n) =>
-            !isMyNeed(n) &&
-            onDriversWay(routes, myTrip, n) &&
-            (driverAt
-              ? timeFits(direction, driverAt, n.departAt)
-              : new Date(n.departAt).toDateString() === today),
-        )
-      : [];
+  const {
+    direction,
+    searchSpot,
+    searchAt,
+    myRide,
+    myNeed,
+    searched,
+    mySpot,
+    myTrip,
+    myStop,
+    riderAt,
+    drivers,
+    riders,
+  } = matchFor(filters[role]);
 
   // Riding: drivers leaving from the same spot share one pin with a count (otherwise one would
   // hide under the other); tapping it lists them
@@ -429,113 +454,70 @@ export default function HomeScreen() {
           setOverlayH((o) => (o.top === h ? o : { ...o, top: h }));
         }}>
         <View style={[styles.topColumn, styles.topWidth]}>
-          <ModeSwitch
-            floating
-            onChange={() => {
-              setSelectedId(null);
-              setEditingTime(false);
-            }}
-          />
-          <FilterButton
-            open={filterOpen}
-            title={`${direction === 'toCampus' ? 'To' : 'From'} ${CAMPUS.name}`}
-            detail={filterDetail}
-            onPress={() => {
-              setFilterOpen((o) => !o);
-              setEditingTime(false);
-            }}
+          <ModeSwitch floating onChange={() => setSelectedId(null)} />
+          <SearchPill
+            text={`${direction === 'toCampus' ? 'To' : 'From'} ${CAMPUS.name} · ${filterDetail}`}
+            direction={direction}
+            onOpen={() => setFilterOpen(true)}
+            onFlip={() =>
+              setFilter({ direction: direction === 'toCampus' ? 'fromCampus' : 'toCampus' })
+            }
           />
         </View>
-        {filterOpen ? (
-          <Card style={[styles.topCard, styles.shadow, styles.filterCard]}>
-            <View style={styles.filterPanelInCard}>
-              <View style={styles.filterRow}>
-                <Segmented
-                  small
-                  options={[
-                    { value: 'toCampus', label: `To ${CAMPUS.name}` },
-                    { value: 'fromCampus', label: `From ${CAMPUS.name}` },
-                  ]}
-                  value={direction}
-                  onChange={(d) => setFilter({ direction: d })}
-                />
-              </View>
-              <SearchBar
-                place={myStop.place}
-                direction={direction}
-                role={role}
-                at={shownAt}
-                // A posted ride fixes the driver's start; the spot only matters without one
-                showSpot={role === 'riding' || !myRide}
-                rideLabel={
-                  role === 'driving' && myRide
-                    ? `${formatDay(myRide.departAt)} · ${formatTripTime(myRide)}`
-                    : undefined
-                }
-                onSpot={() => setPickingSpot(true)}
-                onTime={() => {
-                  // Drivers: opening the picker applies its suggested time, so what it shows is
-                  // what's used. Riders keep Any time until they choose "Set a time".
-                  if (role === 'driving' && !editingTime && !searchAt)
-                    setFilter({ at: defaultSearchTime(direction, now) });
-                  setEditingTime(!editingTime);
-                }}
-              />
-              {editingTime ? (
-                <TimePanel
-                  direction={direction}
-                  role={role}
-                  value={searchAt}
-                  now={now}
-                  onChange={(d) => setFilter({ at: d })}
-                />
-              ) : null}
-              {__DEV__ ? (
-                <Pressable onPress={() => setPickingTest(true)} hitSlop={6}>
-                  <ThemedText type="small" themeColor="textSecondary">
-                    {testLocation
-                      ? `🧪 Test location: ${testLocation.name} · `
-                      : '🧪 Set test location'}
-                    {testLocation ? (
-                      <ThemedText
-                        type="small"
-                        themeColor="primary"
-                        onPress={() => setTestLocation(null)}>
-                        Use real location
-                      </ThemedText>
-                    ) : null}
-                  </ThemedText>
-                </Pressable>
-              ) : null}
-            </View>
-          </Card>
-        ) : null}
       </View>
 
-      {pickingSpot && (
-        <SpotPicker
-          value={searchSpot ?? { place: myStop.place, pinned: mySpot }}
-          onDone={(v) => {
-            setFilter({ spot: v });
-            setPickingSpot(false);
-            setSelectedId(null);
+      {filterOpen ? (
+        <FilterPage
+          role={role}
+          value={filters[role]}
+          now={now}
+          placeOf={(f) => matchFor(f).myStop.place}
+          hasRide={(f) => Boolean(matchFor(f).myRide)}
+          applyLabel={(f) => {
+            const m = matchFor(f);
+            const n = role === 'riding' ? m.drivers.length : m.riders.length;
+            if (role === 'riding')
+              return n ? `Show ${n} ride${n === 1 ? '' : 's'}` : 'Show map (no rides yet)';
+            return n
+              ? `Show ${n} rider${n === 1 ? '' : 's'}`
+              : m.myRide
+                ? 'Show my ride'
+                : 'Show map';
           }}
-          onClose={() => setPickingSpot(false)}
-          label={
-            role === 'driving'
-              ? direction === 'toCampus'
-                ? 'Where you’re leaving from'
-                : 'Where you’re heading'
-              : direction === 'toCampus'
-                ? 'Where you’ll be picked up'
-                : 'Where you’re heading'
-          }
-          direction={direction}
-          showRoute={false}
           usual={profile.routeFrom}
           fallback={hereSpot}
+          onApply={(f) => {
+            setFilters((fs) => ({ ...fs, [role]: f }));
+            setSelectedId(null);
+            setFilterOpen(false);
+          }}
+          onClose={() => setFilterOpen(false)}
+          footer={
+            __DEV__ ? (
+              <ThemedText type="small" themeColor="textSecondary">
+                <ThemedText
+                  type="small"
+                  themeColor="textSecondary"
+                  onPress={() => {
+                    setFilterOpen(false);
+                    setPickingTest(true);
+                  }}>
+                  {testLocation ? `🧪 Test location: ${testLocation.name}` : '🧪 Set test location'}
+                </ThemedText>
+                {testLocation ? (
+                  <ThemedText
+                    type="small"
+                    themeColor="primary"
+                    onPress={() => setTestLocation(null)}>
+                    {' '}
+                    · Use real location
+                  </ThemedText>
+                ) : null}
+              </ThemedText>
+            ) : null
+          }
         />
-      )}
+      ) : null}
 
       {pickingTest && (
         <SpotPicker
@@ -894,154 +876,6 @@ function SelectedNeed({
 const t = (d: Date) => formatTime(d.toISOString());
 
 /**
- * Riders: "Arrive by 9:00 am · Tomorrow" / "Leave after 4:30 pm · Today" / "Any time".
- * Drivers: "Arrive 9:00 am · Tomorrow" / "Leave 4:30 pm · Fri, 20 Nov" / "Today" (nothing chosen).
- */
-function timeLabel(direction: Direction, at: Date | null, role: Role = 'riding') {
-  if (!at) return role === 'riding' ? 'Any time' : 'Today';
-  const verb =
-    role === 'riding'
-      ? direction === 'toCampus'
-        ? 'Arrive by'
-        : 'Leave after'
-      : direction === 'toCampus'
-        ? 'Arrive'
-        : 'Leave';
-  return `${verb} ${t(at)} · ${formatDay(at.toISOString())}`;
-}
-
-/** Rider search: where I'll be and when. Tapping opens the spot picker or the time panel. */
-function SearchBar({
-  place,
-  direction,
-  role,
-  at,
-  showSpot,
-  rideLabel,
-  onSpot,
-  onTime,
-}: {
-  place: string;
-  direction: Direction;
-  role: Role;
-  at: Date | null;
-  showSpot: boolean;
-  /** The driver's ride being shown, e.g. "Tomorrow · Arrive 9:00 am" */
-  rideLabel?: string;
-  onSpot: () => void;
-  onTime: () => void;
-}) {
-  const theme = useTheme();
-  const field = (icon: string, text: string, onPress: () => void, label: string) => (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.searchField,
-        { backgroundColor: theme.backgroundSelected, opacity: pressed ? 0.7 : 1 },
-      ]}>
-      <ThemedText type="small">{icon}</ThemedText>
-      <ThemedText type="small" numberOfLines={1} style={{ flex: 1 }}>
-        {text}
-      </ThemedText>
-      <ThemedText type="small" themeColor="textSecondary">
-        ▾
-      </ThemedText>
-    </Pressable>
-  );
-  return (
-    <View style={styles.searchRow}>
-      {showSpot
-        ? field(
-            '📍',
-            place,
-            onSpot,
-            `${role === 'driving' ? (direction === 'toCampus' ? 'Start' : 'Destination') : direction === 'toCampus' ? 'Pickup spot' : 'Drop-off spot'}: ${place}. Change`,
-          )
-        : null}
-      {field(
-        rideLabel ? '🚗' : '🕐',
-        rideLabel ?? timeLabel(direction, at, role),
-        onTime,
-        `When: ${rideLabel ?? timeLabel(direction, at, role)}. Change`,
-      )}
-    </View>
-  );
-}
-
-/** Pick the day and time to search for; changes apply straight away. */
-function TimePanel({
-  direction,
-  role,
-  value,
-  now,
-  onChange,
-}: {
-  direction: Direction;
-  role: Role;
-  value: Date | null;
-  now: number;
-  onChange: (d: Date | null) => void;
-}) {
-  const firstDay = new Date(now);
-  firstDay.setHours(0, 0, 0, 0);
-  const lastDay = new Date(firstDay);
-  lastDay.setDate(lastDay.getDate() + 14);
-  // Without a time yet, start from the next common class time
-  const start = value ?? defaultSearchTime(direction, now);
-  // Riders can search any time (no time filter); drivers always pick a day for their ride
-  const anyTime = role === 'riding' && !value;
-  return (
-    <View style={styles.timePanel}>
-      {role === 'riding' ? (
-        <Segmented
-          small
-          options={[
-            { value: 'any', label: 'Any time' },
-            { value: 'set', label: 'Set a time' },
-          ]}
-          value={anyTime ? 'any' : 'set'}
-          onChange={(v) => onChange(v === 'any' ? null : start)}
-        />
-      ) : null}
-      {anyTime ? null : (
-        <WhenPicker
-          value={start}
-          onChange={onChange}
-          minimumDate={firstDay}
-          maximumDate={lastDay}
-          timeLabel={
-            role === 'driving'
-              ? direction === 'toCampus'
-                ? `Arrive at ${CAMPUS.name}`
-                : `Leave ${CAMPUS.name}`
-              : direction === 'toCampus'
-                ? `Arrive at ${CAMPUS.name} by`
-                : `Leave ${CAMPUS.name} after`
-          }
-        />
-      )}
-    </View>
-  );
-}
-
-/** The same day as `d`, at the usual time for `direction` (8:30 am to Unitec, 4:30 pm home). */
-function sameDayAt(d: Date, direction: Direction) {
-  const next = new Date(d);
-  next.setHours(direction === 'toCampus' ? 8 : 16, 30, 0, 0);
-  return next;
-}
-
-/** 8:30 am (to Unitec) or 4:30 pm (from Unitec), today if still ahead, otherwise tomorrow. */
-function defaultSearchTime(direction: Direction, now: number) {
-  const d = new Date(now);
-  d.setHours(direction === 'toCampus' ? 8 : 16, 30, 0, 0);
-  if (d.getTime() <= now) d.setDate(d.getDate() + 1);
-  return d;
-}
-
-/**
  * Matching rides as a list, soonest first: when, pickup time, extra minutes for the driver and
  * seats. Tapping one selects it on the map. When nothing matches, offers to ask for a lift with
  * the same spot and time.
@@ -1177,45 +1011,48 @@ function RideList({
   );
 }
 
-/** Opens the filters; while closed it shows what the map is filtered to. */
-function FilterButton({
-  open,
-  title,
-  detail,
-  onPress,
+/**
+ * The search, closed: one line saying what the map shows (tap to open the search page), and a
+ * ⇄ button that flips To / From Unitec straight away, since riders switch direction often.
+ */
+function SearchPill({
+  text,
+  direction,
+  onOpen,
+  onFlip,
 }: {
-  open: boolean;
-  title: string;
-  detail: string;
-  onPress: () => void;
+  text: string;
+  direction: Direction;
+  onOpen: () => void;
+  onFlip: () => void;
 }) {
   const theme = useTheme();
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ expanded: open }}
-      accessibilityLabel={`Filters: ${title}, ${detail}. ${open ? 'Close' : 'Change'}`}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.filterButton,
-        {
-          backgroundColor: open ? theme.primarySoft : theme.backgroundElement,
-          opacity: pressed ? 0.7 : 1,
-        },
-      ]}>
-      <ThemedText style={styles.filterIcon}>🔍</ThemedText>
-      <View style={{ flex: 1 }}>
-        <ThemedText type="smallBold" numberOfLines={1}>
-          {title}
+    <View style={[styles.searchPill, { backgroundColor: theme.backgroundElement }]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Search: ${text}. Change`}
+        onPress={onOpen}
+        style={({ pressed }) => [styles.searchPillMain, pressed && { opacity: 0.7 }]}>
+        <ThemedText style={styles.filterIcon}>🔍</ThemedText>
+        <ThemedText type="small" numberOfLines={1} style={{ flex: 1 }}>
+          {text}
         </ThemedText>
-        <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
-          {detail}
-        </ThemedText>
-      </View>
-      <ThemedText type="smallBold" themeColor="primary">
-        {open ? 'Done' : 'Change'}
-      </ThemedText>
-    </Pressable>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={
+          direction === 'toCampus' ? `Switch to from ${CAMPUS.name}` : `Switch to to ${CAMPUS.name}`
+        }
+        onPress={onFlip}
+        hitSlop={6}
+        style={({ pressed }) => [
+          styles.flip,
+          { backgroundColor: theme.backgroundSelected, opacity: pressed ? 0.7 : 1 },
+        ]}>
+        <ThemedText type="smallBold">⇄</ThemedText>
+      </Pressable>
+    </View>
   );
 }
 
@@ -1255,22 +1092,12 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  stack: {
-    gap: Spacing.two,
-    width: '100%',
-    maxWidth: MaxContentWidth,
-  },
   overlay: {
     position: 'absolute',
     left: 0,
     right: 0,
     paddingHorizontal: Spacing.three,
     alignItems: 'center',
-  },
-  topCard: {
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    gap: Spacing.one,
   },
   shadow: {
     width: '100%',
@@ -1282,39 +1109,38 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.one,
     marginLeft: Spacing.one,
   },
-  row: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Spacing.two,
-  },
   needHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.two,
   },
-  filterButton: {
+  searchPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.two,
-    minHeight: 48,
-    paddingHorizontal: Spacing.three,
-    paddingVertical: 4,
-    borderRadius: 16,
+    height: 44,
+    paddingLeft: Spacing.three,
+    paddingRight: 6,
+    borderRadius: 22,
     boxShadow: '0 4px 16px rgba(0,0,0,0.18)',
+  },
+  searchPillMain: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+    alignSelf: 'stretch',
+  },
+  flip: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   topWidth: {
     width: '100%',
     maxWidth: MaxContentWidth,
-  },
-  filterCard: {
-    marginTop: Spacing.two,
-  },
-  filterPanelInCard: {
-    gap: Spacing.two,
-  },
-  filterPanel: {
-    gap: Spacing.two,
-    marginTop: Spacing.two,
   },
   bottomRow: {
     width: '100%',
@@ -1392,15 +1218,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Spacing.two,
   },
-  filterRow: {
-    marginTop: Spacing.two,
-  },
-  pills: {
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    gap: Spacing.two,
-    alignItems: 'center',
-  },
   // Same height as the 🔔 so the bottom row lines up
   pill: {
     minHeight: BELL_SIZE,
@@ -1409,26 +1226,6 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     boxShadow: '0 4px 16px rgba(0,0,0,0.18)',
     maxWidth: '100%',
-  },
-  searchRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Spacing.two,
-    marginTop: Spacing.one,
-  },
-  searchField: {
-    flexGrow: 1,
-    flexBasis: 220,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.one,
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
-    borderRadius: 999,
-  },
-  timePanel: {
-    gap: Spacing.two,
-    marginTop: Spacing.one,
   },
   list: {
     gap: Spacing.two,
