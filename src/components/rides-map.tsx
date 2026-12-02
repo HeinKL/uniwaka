@@ -90,25 +90,32 @@ export function RidesMap({
           return (
             <Marker
               // Re-mount on selection or status change so the static marker snapshot updates
-              key={`${pin.id}-${selected}-${pin.status ?? ''}`}
+              key={`${pin.id}-${selected}-${pin.status ?? ''}-${pin.count ?? 1}`}
               coordinate={pin.coordinate}
               title={pin.title}
               tracksViewChanges={false}
               draggable={pin.draggable}
               onDragEnd={(e) => onPinDrag?.(pin.id, e.nativeEvent.coordinate)}
               onPress={() => onSelect(pin.id)}>
-              <View
-                style={[
-                  styles.pin,
-                  {
-                    backgroundColor: pinColors(pin, theme).fill,
-                    borderColor: selected ? SELECTED_RING.color : pinColors(pin, theme).ring,
-                    borderWidth: selected ? SELECTED_RING.width : pinColors(pin, theme).ringWidth,
-                    opacity: selected ? 1 : pinColors(pin, theme).opacity,
-                    transform: [{ scale: selected ? 1.25 : 1 }],
-                  },
-                ]}>
-                <Text style={styles.emoji}>{PIN_EMOJI[pin.kind]}</Text>
+              <View style={styles.pinWrap}>
+                <View
+                  style={[
+                    styles.pin,
+                    {
+                      backgroundColor: pinColors(pin, theme).fill,
+                      borderColor: selected ? SELECTED_RING.color : pinColors(pin, theme).ring,
+                      borderWidth: selected ? SELECTED_RING.width : pinColors(pin, theme).ringWidth,
+                      opacity: selected ? 1 : pinColors(pin, theme).opacity,
+                      transform: [{ scale: selected ? 1.25 : 1 }],
+                    },
+                  ]}>
+                  <Text style={styles.emoji}>{PIN_EMOJI[pin.kind]}</Text>
+                </View>
+                {pin.count && pin.count > 1 ? (
+                  <View style={[styles.count, { backgroundColor: theme.text }]}>
+                    <Text style={[styles.countText, { color: theme.background }]}>{pin.count}</Text>
+                  </View>
+                ) : null}
               </View>
             </Marker>
           );
@@ -130,5 +137,26 @@ const styles = StyleSheet.create({
   },
   emoji: {
     fontSize: 18,
+  },
+  // Room around the pin for the selected scale-up and the count badge
+  pinWrap: {
+    padding: 2,
+  },
+  count: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
+    paddingHorizontal: 5,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: '#fff',
+  },
+  countText: {
+    fontSize: 11,
+    fontWeight: '700',
   },
 });

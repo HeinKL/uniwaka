@@ -214,7 +214,24 @@ export default function HomeScreen() {
         )
       : [];
 
+  // Riding: drivers leaving from the same spot share one pin with a count (otherwise one would
+  // hide under the other); tapping it lists them
+  const spotKey = (c: Coord) => `${c.latitude.toFixed(4)},${c.longitude.toFixed(4)}`;
+  const driverGroups: Ride[][] = [];
+  for (const r of drivers) {
+    const g = driverGroups.find((x) => spotKey(x[0].spot) === spotKey(r.spot));
+    if (g) g.push(r);
+    else driverGroups.push([r]);
+  }
+  const selectedGroup = driverGroups.find(
+    (g) => g.length > 1 && `spot:${spotKey(g[0].spot)}` === selectedId,
+  );
   const selectedRide = drivers.find((r) => r.id === selectedId);
+  // The shared pin a selected ride belongs to, so the map highlights it and "back" returns to it
+  const rideGroupId =
+    selectedRide && driverGroups.some((g) => g.length > 1 && g.includes(selectedRide))
+      ? `spot:${spotKey(selectedRide.spot)}`
+      : null;
   const selectedNeed = riders.find((n) => n.id === selectedId);
   const ownPost = role === 'driving' ? myRide : myNeed;
 
@@ -259,14 +276,31 @@ export default function HomeScreen() {
           },
         ]
       : []),
-    ...drivers.map((r) => ({
-      id: r.id,
-      kind: 'driver' as const,
-      coordinate: r.spot,
-      mine: false,
-      title: `${r.driver.name} · ${DIRECTION_LABEL[r.direction]}`,
-      status: riderStatus(routes, r, now, myStop),
-    })),
+    ...driverGroups.map((g) => {
+      const statuses = g.map((r) => riderStatus(routes, r, now, myStop));
+      return g.length === 1
+        ? {
+            id: g[0].id,
+            kind: 'driver' as const,
+            coordinate: g[0].spot,
+            mine: false,
+            title: `${g[0].driver.name} · ${DIRECTION_LABEL[g[0].direction]}`,
+            status: statuses[0],
+          }
+        : {
+            id: `spot:${spotKey(g[0].spot)}`,
+            kind: 'driver' as const,
+            coordinate: g[0].spot,
+            mine: false,
+            title: `${g.length} rides from ${g[0].place}`,
+            count: g.length,
+            // The pin takes the most useful status among them: my seat first, then open seats
+            status:
+              (['accepted', 'requested', 'available'] as const).find((st) =>
+                statuses.includes(st),
+              ) ?? statuses[0],
+          };
+    }),
     // Driving: people on my ride, at their pickup spots (accepted ones outlined like my own pins)
     ...myRiders.map((p) => ({
       id: p.pinId,
@@ -342,7 +376,7 @@ export default function HomeScreen() {
   // A tapped pin: zoom in to street level and keep the pin in the middle of the map still
   // visible between the cards (instead of re-framing every pin). The area is worked out for the
   // whole map, so it fits exactly with no padding.
-  const focus = pins.find((p) => p.id === selectedId)?.coordinate;
+  const focus = pins.find((p) => p.id === selectedId)?.coordinate ?? selectedRide?.spot;
   const focusArea = (() => {
     if (!focus || !mapSize) return null;
     const visibleTop = top + overlayH.top;
@@ -377,7 +411,7 @@ export default function HomeScreen() {
       }}>
       <RidesMap
         pins={pins}
-        selectedId={selectedId}
+        selectedId={rideGroupId ?? selectedId}
         onSelect={setSelectedId}
         route={route}
         fitTo={fitTo}
@@ -569,8 +603,22 @@ export default function HomeScreen() {
           ) : (
             <OwnNeed need={ownPost} onDone={() => setSelectedId(null)} />
           )
+        ) : selectedGroup ? (
+          <RideList
+            drivers={selectedGroup}
+            rider={myStop}
+            riderAt={riderAt}
+            direction={direction}
+            open
+            onToggle={() => setSelectedId(null)}
+            onSelect={setSelectedId}
+          />
         ) : selectedRide ? (
-          <SelectedRide ride={selectedRide} rider={myStop} onBack={() => setSelectedId(null)} />
+          <SelectedRide
+            ride={selectedRide}
+            rider={myStop}
+            onBack={() => setSelectedId(rideGroupId)}
+          />
         ) : selectedNeed ? (
           <SelectedNeed
             need={selectedNeed}

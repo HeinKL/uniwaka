@@ -139,7 +139,11 @@ export function RidesMap({
         className: '',
         iconSize: [size, size],
         iconAnchor: [size / 2, size / 2],
-        html: `<div style="width:${size}px;height:${size}px;border-radius:50%;background:${color};opacity:${opacity};border:${ringWidth}px solid ${ring};display:flex;align-items:center;justify-content:center;font-size:${selected ? 22 : 18}px;box-shadow:${selected ? '0 0 0 4px rgba(255,255,255,.85),0 4px 12px rgba(0,0,0,.45)' : '0 2px 6px rgba(0,0,0,.3)'};cursor:${pin.draggable ? 'grab' : 'pointer'}">${PIN_EMOJI[pin.kind]}</div>`,
+        html: `<div style="width:${size}px;height:${size}px;border-radius:50%;background:${color};opacity:${opacity};border:${ringWidth}px solid ${ring};display:flex;align-items:center;justify-content:center;font-size:${selected ? 22 : 18}px;box-shadow:${selected ? '0 0 0 4px rgba(255,255,255,.85),0 4px 12px rgba(0,0,0,.45)' : '0 2px 6px rgba(0,0,0,.3)'};cursor:${pin.draggable ? 'grab' : 'pointer'};position:relative">${PIN_EMOJI[pin.kind]}${
+          pin.count && pin.count > 1
+            ? `<span style="position:absolute;top:-8px;right:-8px;min-width:20px;height:20px;padding:0 5px;box-sizing:border-box;border-radius:10px;background:${theme.text};color:${theme.background};border:2px solid #fff;font:700 11px/16px system-ui,sans-serif;text-align:center">${pin.count}</span>`
+            : ''
+        }</div>`,
       });
       Lf.marker([pin.coordinate.latitude, pin.coordinate.longitude], {
         icon,

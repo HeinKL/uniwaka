@@ -129,7 +129,7 @@ Detours use OSRM road times (see "Pickup timing" above). For launch, the plan is
 - **Web** (`.web.tsx`) uses Leaflet with OpenStreetMap tiles (`TILE_URL` in `rides-map.types.ts`; fair use only, switch to a tile provider before launch). Leaflet is imported lazily because it needs `window`.
 - Never import `react-native-maps` from shared code.
 - `fitToCoordinates` edge padding is in points on both platforms: react-native-maps converts it to pixels on Android itself, so never multiply by `PixelRatio`.
-- Pin kinds are `driver` 🚗, `rider` 🙋, `campus` 🎓 and `me` 📍.
+- Pin kinds are `driver` 🚗, `rider` 🙋, `campus` 🎓 and `me` 📍. In Rider view, drivers leaving from the same spot (to 4 decimal places) share one pin with a `count` badge, id `spot:<lat>,<lng>`, so none hides under another; tapping it opens `RideList` with just those rides, and a ride picked from it goes back to that list.
 - Pins sit at chosen pickup spots, never at anyone's live or home location.
 - Leaflet CSS "local resources" warnings during export are expected: they're for icons the map doesn't use.
 

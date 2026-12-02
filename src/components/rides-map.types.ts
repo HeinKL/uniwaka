@@ -19,6 +19,8 @@ export type MapPin = {
    * solid blue (accepted), faded grey (closed / full).
    */
   status?: 'available' | 'requested' | 'accepted' | 'closed' | 'full' | 'completed' | 'cancelled';
+  /** Several rides start at this same spot: shown as a number on the pin */
+  count?: number;
 };
 
 export type MapPadding = { top: number; bottom: number; left: number; right: number };
