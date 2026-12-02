@@ -1,10 +1,18 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import {
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
 import Reanimated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ChatButton } from '@/components/chat';
 import { RequestCard } from '@/components/request-card';
 import { RideCard } from '@/components/ride-card';
 import { ModeSwitch } from '@/components/mode-switch';
@@ -57,6 +65,8 @@ type Filter = {
 
 const CAMPUS_PIN_ID = 'campus';
 const ME_PIN_ID = 'me';
+/** How far (degrees, about 1 km) to show around a tapped pin */
+const FOCUS_SPAN = 0.009;
 
 const byDate = (a: { departAt: string }, b: { departAt: string }) =>
   a.departAt.localeCompare(b.departAt);
@@ -294,7 +304,7 @@ export default function HomeScreen() {
             ...(myRequest(selectedRide) ? [] : [myStop]),
           ])
         : undefined;
-  const fitTo: Coord[] = [
+  const allPoints: Coord[] = [
     mySpot,
     ...(location.test ? [hereSpot] : []),
     CAMPUS.coord,
@@ -302,6 +312,15 @@ export default function HomeScreen() {
     ...riders.map((n) => n.spot),
     ...myRiders.map((p) => p.spot),
   ];
+  // A tapped pin: zoom in around it (instead of re-framing everything), so the map stays on it
+  // while its card opens. Otherwise keep every pin in view.
+  const focus = pins.find((p) => p.id === selectedId)?.coordinate;
+  const fitTo: Coord[] = focus
+    ? [
+        { latitude: focus.latitude - FOCUS_SPAN, longitude: focus.longitude - FOCUS_SPAN },
+        { latitude: focus.latitude + FOCUS_SPAN, longitude: focus.longitude + FOCUS_SPAN },
+      ]
+    : allPoints;
 
   // What the filter button shows while closed, so it's clear what the map is filtered to
   // The time actually used: a rider without a chosen time is matched to their lift request's
@@ -318,7 +337,10 @@ export default function HomeScreen() {
         } · ${myStop.place}`;
 
   const top = topInset;
-  const bottom = insets.bottom + BottomTabInset + Spacing.two;
+  // iOS draws the page under its see-through tab bar, so leave room for it. Android's tab bar
+  // sits below the page (and the system bar below that), so only a small gap is needed.
+  const bottom =
+    Platform.OS === 'android' ? Spacing.three : insets.bottom + BottomTabInset + Spacing.two;
 
   // Frame pins in the gap between the cards; if the cards nearly fill the screen,
   // shrink the padding so at least a strip of map stays usable.
@@ -635,11 +657,21 @@ function OwnNeed({ need, onDone }: { need: RideNeed; onDone: () => void }) {
 }
 
 function SelectedRide({ ride, rider, onBack }: { ride: Ride; rider: Stop; onBack: () => void }) {
-  const { profile, now, routes } = useRides();
+  const { profile, now, routes, requestSeat, cancelMyRequest } = useRides();
+  const [busy, setBusy] = useState(false);
   const onRoute = profile && matchesRoute(ride, profile);
-  const join = canJoin(routes, ride, rider, now, seatsLeft(ride));
+  const req = myRequest(ride);
+  // Once asked, the pickup I asked for; before that, the spot I'm searching from
+  const pickup = req?.pickup ?? { place: rider.place, spot: rider.spot };
+  const join = canJoin(routes, ride, { memberId: ME, ...pickup }, now, seatsLeft(ride));
   const first = ride.driver.name.split(' ')[0];
   const stopAt = join.ok ? join.stop?.at : undefined;
+  const toCampus = ride.direction === 'toCampus';
+  const run = async (action: () => Promise<void>) => {
+    setBusy(true);
+    await action();
+    setBusy(false);
+  };
   return (
     <View style={styles.selected}>
       <View style={styles.back}>
@@ -653,13 +685,48 @@ function SelectedRide({ ride, rider, onBack }: { ride: Ride; rider: Stop; onBack
         {stopAt ? (
           <Detail
             icon="🕐"
-            text={`${ride.direction === 'toCampus' ? 'Pickup' : 'Drop-off'} about ${formatTime(stopAt.toISOString())}`}
+            text={`${toCampus ? 'Pickup' : 'Drop-off'} about ${formatTime(stopAt.toISOString())} at ${pickup.place}`}
           />
         ) : null}
-        {join.ok ? (
+        {join.ok && !req ? (
           <Detail icon="⏳" text={`Requests close ${formatTime(join.cutoff.toISOString())}`} />
         ) : null}
         {onRoute ? <Detail icon="📍" text="From your usual spot" /> : null}
+
+        {req?.status === 'accepted' ? (
+          <ChatButton ride={ride} />
+        ) : req ? (
+          <View style={styles.requested}>
+            <ThemedText type="small" style={{ flex: 1 }}>
+              ⏳ Request sent · waiting for {first}
+            </ThemedText>
+            <Pressable
+              accessibilityRole="button"
+              disabled={busy}
+              onPress={() => run(() => cancelMyRequest(ride.id))}
+              hitSlop={8}>
+              <ThemedText type="smallBold" themeColor="danger">
+                Withdraw
+              </ThemedText>
+            </Pressable>
+          </View>
+        ) : (
+          <Button
+            label={
+              busy
+                ? 'Sending…'
+                : join.ok
+                  ? 'Request a seat'
+                  : join.reason === 'closed'
+                    ? 'Requests closed'
+                    : join.reason === 'too-far'
+                      ? `Too far off ${first}’s way`
+                      : 'Ride is full'
+            }
+            disabled={!join.ok || busy}
+            onPress={() => run(() => requestSeat(ride.id, pickup))}
+          />
+        )}
       </Card>
     </View>
   );
@@ -1179,6 +1246,12 @@ const styles = StyleSheet.create({
   },
   details: {
     gap: Spacing.two,
+  },
+  requested: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+    paddingTop: Spacing.one,
   },
   detail: {
     flexDirection: 'row',

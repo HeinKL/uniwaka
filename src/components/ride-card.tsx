@@ -147,9 +147,21 @@ export function RideCard({ ride }: { ride: Ride }) {
 
           <View style={[styles.footer, { borderTopColor: theme.border }]}>
             <Avatar name={ride.driver.name} size={28} />
-            <ThemedText type="small" style={{ flex: 1 }}>
-              {isMyRide(ride) ? 'You’re driving' : ride.driver.name}
-            </ThemedText>
+            {isMyRide(ride) ? (
+              <ThemedText type="small" style={{ flex: 1 }}>
+                You’re driving
+              </ThemedText>
+            ) : (
+              // Say who this is: the person driving, not another rider
+              <View style={{ flex: 1 }}>
+                <ThemedText type="small" themeColor="textSecondary" style={styles.role}>
+                  Driver
+                </ThemedText>
+                <ThemedText type="smallBold" numberOfLines={1}>
+                  {ride.driver.name}
+                </ThemedText>
+              </View>
+            )}
             {ride.driver.neighborhood ? (
               <ThemedText type="small" themeColor="textSecondary">
                 {ride.driver.neighborhood}
@@ -202,6 +214,10 @@ const styles = StyleSheet.create({
   stops: {
     flex: 1,
     gap: Spacing.one,
+  },
+  role: {
+    fontSize: 12,
+    lineHeight: 15,
   },
   footer: {
     flexDirection: 'row',

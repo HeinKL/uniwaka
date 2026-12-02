@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState, type ComponentProps } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { ChatButton } from '@/components/chat';
 import { ReportSheet, type ReportPerson } from '@/components/report-sheet';
 import { RequestCard } from '@/components/request-card';
 import { riderLook, RouteLine } from '@/components/ride-card';
@@ -197,6 +198,8 @@ export default function RideDetailScreen() {
       </Card>
 
       <View style={styles.actions}>
+        {/* Matched driver and riders can talk here (shows only once someone is accepted) */}
+        <ChatButton ride={ride} />
         {ride.cancelled ? (
           <>
             <ThemedText type="smallBold" themeColor="danger" style={styles.center}>

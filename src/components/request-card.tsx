@@ -82,18 +82,22 @@ export function RequestCard({ ride, withRide, compact, showExpired, only }: Prop
       <View key={q.id} style={styles.request}>
         <View style={styles.who}>
           <Avatar name={memberName(q.memberId)} size={40} />
-          <View style={{ flex: 1 }}>
-            <ThemedText type="smallBold">
-              {memberName(q.memberId)}
-              {p.stop ? ` · ${p.stop.place}` : ''}
-            </ThemedText>
+          <View style={styles.lines}>
+            <ThemedText type="smallBold">{first} wants a seat</ThemedText>
+            {p.stop ? (
+              <>
+                <ThemedText type="small">
+                  📍 {ride.direction === 'toCampus' ? 'Pick up at' : 'Drop off at'} {p.stop.place}
+                </ThemedText>
+                <ThemedText type="small">
+                  🕐 Adds {mins(p.addedMin)} min · {newTimes(ride, base, p.plan)}
+                </ThemedText>
+              </>
+            ) : (
+              <ThemedText type="small">📍 Meets you at your spot</ThemedText>
+            )}
             <ThemedText type="small" themeColor="textSecondary">
-              {p.stop
-                ? `+${mins(p.addedMin)} min · ${newTimes(ride, base, p.plan)}`
-                : 'Meets you at your spot'}
-            </ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">
-              {together(ridesTogether(q.memberId))}
+              {memberName(q.memberId)} · {together(ridesTogether(q.memberId))}
             </ThemedText>
             {p.overLimit ? (
               <ThemedText type="small" themeColor="danger">
@@ -152,11 +156,14 @@ export function RequestCard({ ride, withRide, compact, showExpired, only }: Prop
   return (
     <Card style={styles.card}>
       {withRide || compact ? (
-        <ThemedText type="smallBold" themeColor={compact ? 'primary' : 'text'}>
-          {compact ? '🙋 ' : ''}
-          {formatDay(ride.departAt)} · {formatTripTime(ride)} · {routeOf(ride).from} →{' '}
-          {routeOf(ride).to}
-        </ThemedText>
+        <View>
+          <ThemedText type="smallBold" themeColor={compact ? 'primary' : 'text'}>
+            🚗 Your ride · {formatDay(ride.departAt)} · {formatTripTime(ride)}
+          </ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            {routeOf(ride).from} → {routeOf(ride).to}
+          </ThemedText>
+        </View>
       ) : null}
       {[...undoRows, ...shown].map((p) => row(p, false))}
       {expired.map((p) => row(p, true))}
@@ -199,6 +206,10 @@ const styles = StyleSheet.create({
   who: {
     flexDirection: 'row',
     gap: Spacing.two,
+  },
+  lines: {
+    flex: 1,
+    gap: 2,
   },
   actions: {
     flexDirection: 'row',
