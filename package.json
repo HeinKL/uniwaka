@@ -51,7 +51,7 @@
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
     "doctor": "npx expo-doctor",
-    "seed": "node scripts/run-sql.mjs supabase/seed/test_rides.sql supabase/seed/my_trips.sql",
+    "seed": "node scripts/run-sql.mjs supabase/seed/test_rides.sql supabase/seed/my_trips.sql supabase/seed/test_accounts.sql",
     "sql": "node scripts/run-sql.mjs",
     "admin": "npm --prefix admin run dev",
     "admin:build": "npm --prefix admin run build",

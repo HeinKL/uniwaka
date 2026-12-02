@@ -24,6 +24,7 @@ select u.id
 from auth.users u
 join public.profiles p on p.id = u.id
 where u.email not like '%@uniwaka.test'
+  and u.email not like '%@uniwaka.demo' -- the demo accounts have their own trips (test_accounts.sql)
 order by u.last_sign_in_at desc nulls last
 limit 1;
 
