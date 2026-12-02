@@ -65,8 +65,8 @@ type Filter = {
 
 const CAMPUS_PIN_ID = 'campus';
 const ME_PIN_ID = 'me';
-/** How far (degrees, about 1 km) to show around a tapped pin */
-const FOCUS_SPAN = 0.009;
+/** Width of map shown (degrees of longitude, about 3 km) when zooming in on a tapped pin */
+const FOCUS_WIDTH = 0.035;
 
 const byDate = (a: { departAt: string }, b: { departAt: string }) =>
   a.departAt.localeCompare(b.departAt);
@@ -96,6 +96,8 @@ export default function HomeScreen() {
   const [pickingTest, setPickingTest] = useState(false);
   // Measured overlay card heights, so the map frames pins in the visible gap between them
   const [overlayH, setOverlayH] = useState({ top: 230, bottom: 260 });
+  // The map's own size (it ends at the tab bar on Android), for zooming in on a tapped pin
+  const [mapSize, setMapSize] = useState<{ w: number; h: number } | null>(null);
   // The app-wide mode (remembered on the device); Trips and the offer form follow it too
   const [role] = useMode();
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -312,15 +314,6 @@ export default function HomeScreen() {
     ...riders.map((n) => n.spot),
     ...myRiders.map((p) => p.spot),
   ];
-  // A tapped pin: zoom in around it (instead of re-framing everything), so the map stays on it
-  // while its card opens. Otherwise keep every pin in view.
-  const focus = pins.find((p) => p.id === selectedId)?.coordinate;
-  const fitTo: Coord[] = focus
-    ? [
-        { latitude: focus.latitude - FOCUS_SPAN, longitude: focus.longitude - FOCUS_SPAN },
-        { latitude: focus.latitude + FOCUS_SPAN, longitude: focus.longitude + FOCUS_SPAN },
-      ]
-    : allPoints;
 
   // What the filter button shows while closed, so it's clear what the map is filtered to
   // The time actually used: a rider without a chosen time is matched to their lift request's
@@ -347,15 +340,42 @@ export default function HomeScreen() {
   const padTop = top + overlayH.top + Spacing.four;
   const padBottom = bottom + overlayH.bottom + Spacing.four;
   const squeeze = Math.min(1, (screenH - 160) / (padTop + padBottom));
-  const mapPadding = {
-    top: Math.round(padTop * squeeze),
-    bottom: Math.round(padBottom * squeeze),
-    left: 40,
-    right: 40,
-  };
+  // A tapped pin: zoom in to street level and keep the pin in the middle of the map still
+  // visible between the cards (instead of re-framing every pin). The area is worked out for the
+  // whole map, so it fits exactly with no padding.
+  const focus = pins.find((p) => p.id === selectedId)?.coordinate;
+  const focusArea = (() => {
+    if (!focus || !mapSize) return null;
+    const visibleTop = top + overlayH.top;
+    const visibleBottom = mapSize.h - (bottom + overlayH.bottom);
+    // How far below the map's centre the pin should sit (points)
+    const dy = (visibleTop + Math.max(visibleTop, visibleBottom)) / 2 - mapSize.h / 2;
+    // Degrees of latitude per point at this zoom (Web Mercator)
+    const k = (FOCUS_WIDTH / mapSize.w) * Math.cos((focus.latitude * Math.PI) / 180);
+    const centre = focus.latitude + dy * k;
+    const halfH = (mapSize.h / 2) * k;
+    return [
+      { latitude: centre - halfH, longitude: focus.longitude - FOCUS_WIDTH / 2 },
+      { latitude: centre + halfH, longitude: focus.longitude + FOCUS_WIDTH / 2 },
+    ];
+  })();
+  const fitTo = focusArea ?? allPoints;
+  const mapPadding = focusArea
+    ? { top: 0, bottom: 0, left: 0, right: 0 }
+    : {
+        top: Math.round(padTop * squeeze),
+        bottom: Math.round(padBottom * squeeze),
+        left: 40,
+        right: 40,
+      };
 
   return (
-    <View style={[styles.container, { backgroundColor: theme.background }]}>
+    <View
+      style={[styles.container, { backgroundColor: theme.background }]}
+      onLayout={(e) => {
+        const { width: w, height: h } = e.nativeEvent.layout;
+        setMapSize((m) => (m && m.w === w && m.h === h ? m : { w, h }));
+      }}>
       <RidesMap
         pins={pins}
         selectedId={selectedId}
