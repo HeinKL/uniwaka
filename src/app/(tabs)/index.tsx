@@ -14,7 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ChatButton } from '@/components/chat';
 import { RequestCard } from '@/components/request-card';
-import { RideCard } from '@/components/ride-card';
+import { RideCard, riderLook } from '@/components/ride-card';
 import { ModeSwitch } from '@/components/mode-switch';
 import { BELL_SIZE, NotificationsBell, useHideBell } from '@/components/notifications';
 import { RidesMap } from '@/components/rides-map';
@@ -34,7 +34,6 @@ import {
   isMyNeed,
   isMyRide,
   isPast,
-  matchesRoute,
   ME,
   myRequest,
   onDriversWay,
@@ -676,93 +675,122 @@ function OwnNeed({ need, onDone }: { need: RideNeed; onDone: () => void }) {
   );
 }
 
+/**
+ * A tapped driver (Rider view): one compact card, so most of the map stays visible. When, route,
+ * who's driving, my pickup time and the seat action; "Details" opens the full ride page.
+ */
 function SelectedRide({ ride, rider, onBack }: { ride: Ride; rider: Stop; onBack: () => void }) {
-  const { profile, now, routes, requestSeat, cancelMyRequest } = useRides();
+  const theme = useTheme();
+  const { now, routes, requestSeat, cancelMyRequest } = useRides();
   const [busy, setBusy] = useState(false);
-  const onRoute = profile && matchesRoute(ride, profile);
   const req = myRequest(ride);
   // Once asked, the pickup I asked for; before that, the spot I'm searching from
   const pickup = req?.pickup ?? { place: rider.place, spot: rider.spot };
-  const join = canJoin(routes, ride, { memberId: ME, ...pickup }, now, seatsLeft(ride));
+  const left = seatsLeft(ride);
+  const join = canJoin(routes, ride, { memberId: ME, ...pickup }, now, left);
   const first = ride.driver.name.split(' ')[0];
   const stopAt = join.ok ? join.stop?.at : undefined;
   const toCampus = ride.direction === 'toCampus';
+  const status = riderStatus(routes, ride, now, { memberId: ME, ...pickup });
+  const look = riderLook(status, theme, { seatsLeft: left });
+  const { from, to } = routeOf(ride);
   const run = async (action: () => Promise<void>) => {
     setBusy(true);
     await action();
     setBusy(false);
   };
   return (
-    <View style={styles.selected}>
-      <View style={styles.back}>
-        <Pill label="‹ All rides" onPress={onBack} />
+    <Card style={[styles.shadow, styles.selectedCard, look.card]}>
+      <View style={styles.selectedNav}>
+        <Pressable accessibilityRole="button" onPress={onBack} hitSlop={8}>
+          <ThemedText type="smallBold" themeColor="textSecondary">
+            ‹ All rides
+          </ThemedText>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push({ pathname: '/ride/[id]', params: { id: ride.id } })}
+          hitSlop={8}>
+          <ThemedText type="smallBold" themeColor="primary">
+            Details ›
+          </ThemedText>
+        </Pressable>
       </View>
-      <View style={styles.shadow}>
-        <RideCard ride={ride} />
-      </View>
-      <Card style={[styles.shadow, styles.details]}>
-        <Detail icon="🚗" text={`On ${first}’s way`} />
-        {stopAt ? (
-          <Detail
-            icon="🕐"
-            text={`${toCampus ? 'Pickup' : 'Drop-off'} about ${formatTime(stopAt.toISOString())} at ${pickup.place}`}
-          />
-        ) : null}
-        {join.ok && !req ? (
-          <Detail icon="⏳" text={`Requests close ${formatTime(join.cutoff.toISOString())}`} />
-        ) : null}
-        {onRoute ? <Detail icon="📍" text="From your usual spot" /> : null}
 
-        {req?.status === 'accepted' ? (
-          <ChatButton ride={ride} />
-        ) : req ? (
-          <View style={styles.requested}>
-            <ThemedText type="small" style={{ flex: 1 }}>
-              ⏳ Request sent · waiting for {first}
+      <View style={styles.selectedTop}>
+        <View style={{ flex: 1 }}>
+          <ThemedText type="smallBold">
+            {formatDay(ride.departAt)} · {formatTripTime(ride)}
+          </ThemedText>
+          <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+            {from} → {to}
+          </ThemedText>
+        </View>
+        <View style={[styles.badge, { backgroundColor: look.badge.bg }]}>
+          <ThemedText type="small" style={{ color: look.badge.fg, fontWeight: 700 }}>
+            {status === 'closed' && !req ? 'Closed' : look.label}
+          </ThemedText>
+        </View>
+      </View>
+
+      <View style={styles.selectedDriver}>
+        <Avatar name={ride.driver.name} size={32} />
+        <ThemedText type="small" style={{ flex: 1 }} numberOfLines={1}>
+          <ThemedText type="small" themeColor="textSecondary">
+            Driver{' '}
+          </ThemedText>
+          <ThemedText type="smallBold">{ride.driver.name}</ThemedText>
+        </ThemedText>
+      </View>
+
+      {stopAt ? (
+        <ThemedText type="small">
+          🕐 {toCampus ? 'Pickup' : 'Drop-off'} ~{formatTime(stopAt.toISOString())} at{' '}
+          {pickup.place}
+          {!req ? (
+            <ThemedText type="small" themeColor="textSecondary">
+              {' '}
+              · requests close {formatTime(join.cutoff.toISOString())}
             </ThemedText>
-            <Pressable
-              accessibilityRole="button"
-              disabled={busy}
-              onPress={() => run(() => cancelMyRequest(ride.id))}
-              hitSlop={8}>
-              <ThemedText type="smallBold" themeColor="danger">
-                Withdraw
-              </ThemedText>
-            </Pressable>
-          </View>
-        ) : (
-          <Button
-            label={
-              busy
-                ? 'Sending…'
-                : join.ok
-                  ? 'Request a seat'
-                  : join.reason === 'closed'
-                    ? 'Requests closed'
-                    : join.reason === 'too-far'
-                      ? `Too far off ${first}’s way`
-                      : 'Ride is full'
-            }
-            disabled={!join.ok || busy}
-            onPress={() => run(() => requestSeat(ride.id, pickup))}
-          />
-        )}
-      </Card>
-    </View>
-  );
-}
+          ) : null}
+        </ThemedText>
+      ) : null}
 
-/** One line of ride details, never cut off. */
-function Detail({ icon, text }: { icon: string; text: string }) {
-  return (
-    <View style={styles.detail}>
-      <ThemedText type="small" style={styles.detailIcon}>
-        {icon}
-      </ThemedText>
-      <ThemedText type="small" style={{ flex: 1 }}>
-        {text}
-      </ThemedText>
-    </View>
+      {req?.status === 'accepted' ? (
+        <ChatButton ride={ride} />
+      ) : req ? (
+        <View style={styles.requested}>
+          <ThemedText type="small" style={{ flex: 1 }}>
+            ⏳ Request sent · waiting for {first}
+          </ThemedText>
+          <Pressable
+            accessibilityRole="button"
+            disabled={busy}
+            onPress={() => run(() => cancelMyRequest(ride.id))}
+            hitSlop={8}>
+            <ThemedText type="smallBold" themeColor="danger">
+              Withdraw
+            </ThemedText>
+          </Pressable>
+        </View>
+      ) : (
+        <Button
+          label={
+            busy
+              ? 'Sending…'
+              : join.ok
+                ? 'Request a seat'
+                : join.reason === 'closed'
+                  ? 'Requests closed'
+                  : join.reason === 'too-far'
+                    ? `Too far off ${first}’s way`
+                    : 'Ride is full'
+          }
+          disabled={!join.ok || busy}
+          onPress={() => run(() => requestSeat(ride.id, pickup))}
+        />
+      )}
+    </Card>
   );
 }
 
@@ -1247,11 +1275,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Spacing.two,
   },
-  selected: {
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    gap: Spacing.two,
-  },
   bellSpace: {
     width: BELL_SIZE,
   },
@@ -1261,25 +1284,35 @@ const styles = StyleSheet.create({
   filterIcon: {
     fontSize: 18,
   },
-  back: {
-    alignSelf: 'flex-start',
-  },
-  details: {
+  selectedCard: {
+    width: '100%',
+    maxWidth: MaxContentWidth,
     gap: Spacing.two,
+  },
+  selectedNav: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  selectedTop: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: Spacing.two,
+  },
+  selectedDriver: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+  },
+  badge: {
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 2,
   },
   requested: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.two,
     paddingTop: Spacing.one,
-  },
-  detail: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: Spacing.two,
-  },
-  detailIcon: {
-    width: 22,
   },
   // Standard round, icon-only close button (as on iOS / Android sheets)
   closeBtn: {
