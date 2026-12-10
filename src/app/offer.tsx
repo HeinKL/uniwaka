@@ -3,7 +3,13 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Switch, View } from 'react-native';
 
 import { Screen } from '@/components/screen';
-import { SpotPicker, spotCoord, type SpotValue } from '@/components/spot-picker';
+import {
+  SpotPicker,
+  SpotPreview,
+  spotCoord,
+  usualSpot,
+  type SpotValue,
+} from '@/components/spot-picker';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Chip, Field, Icon, SectionLabel } from '@/components/ui';
 import { WhenPicker } from '@/components/when-picker';
@@ -119,7 +125,11 @@ export default function OfferRideScreen() {
     const exact = params.lat && params.lng && Number.isFinite(lat) && Number.isFinite(lng);
     return {
       place: params.place ?? usual,
-      pinned: exact ? { latitude: lat, longitude: lng } : null,
+      pinned: exact
+        ? { latitude: lat, longitude: lng }
+        : params.place
+          ? null
+          : (profile?.spot ?? null),
     };
   });
   const [picking, setPicking] = useState(false);
@@ -251,29 +261,12 @@ export default function OfferRideScreen() {
       </View>
 
       <ThemedText type="smallBold">{spotLabel}</ThemedText>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${spotLabel}: ${place || 'not chosen'}. Choose on map`}
+      <SpotPreview
+        value={place ? { place, pinned } : null}
+        fallback={location.center}
         onPress={() => setPicking(true)}
-        style={({ pressed }) => [
-          styles.spotBox,
-          {
-            backgroundColor: theme.backgroundElement,
-            borderColor: theme.border,
-            opacity: pressed ? 0.7 : 1,
-          },
-        ]}>
-        <ThemedText style={styles.spotIcon}>📍</ThemedText>
-        <View style={{ flex: 1 }}>
-          <ThemedText type="smallBold">{place || 'Choose a spot'}</ThemedText>
-          <ThemedText type="small" themeColor="textSecondary">
-            {toCampus ? `→ ${CAMPUS.fullName}` : `${CAMPUS.fullName} →`}
-          </ThemedText>
-        </View>
-        <ThemedText type="small" themeColor="primary">
-          Map ›
-        </ThemedText>
-      </Pressable>
+        hint={toCampus ? `→ ${CAMPUS.fullName}` : `${CAMPUS.fullName} →`}
+      />
 
       {picking && (
         <SpotPicker
@@ -286,7 +279,7 @@ export default function OfferRideScreen() {
           label={spotLabel}
           direction={direction}
           showRoute={driving}
-          usual={usual}
+          usual={usualSpot(profile)}
           fallback={location.center}
         />
       )}

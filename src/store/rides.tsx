@@ -10,7 +10,7 @@ import {
 } from 'react';
 
 import { CAMPUS, endpoints } from '@/data/campus';
-import { CO2_KG_PER_KM, nearbyName, PLACES, tripKm } from '@/data/places';
+import { CO2_KG_PER_KM, nearbyName, tripKm, usualCoord } from '@/data/places';
 import type {
   Coord,
   Direction,
@@ -572,7 +572,7 @@ export function RidesProvider({ children }: { children: ReactNode }) {
           place: __DEV__ && testLocation ? testLocation.name : nearbyName(here),
           spot: here,
         };
-      const usual = profile ? PLACES[profile.routeFrom as keyof typeof PLACES] : undefined;
+      const usual = usualCoord(profile);
       return usual && profile ? { place: profile.routeFrom, spot: usual } : null;
     },
     ridesTogether: (memberId) =>

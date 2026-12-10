@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { Screen } from '@/components/screen';
+import { SpotPicker, SpotPreview, spotCoord, type SpotValue } from '@/components/spot-picker';
 import { ThemedText } from '@/components/themed-text';
 import {
   Avatar,
@@ -17,7 +18,7 @@ import {
 } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { CAMPUS } from '@/data/campus';
-import { COMMUNITY_GOAL, NEIGHBORHOODS, POPULAR_PLACES } from '@/data/places';
+import { COMMUNITY_GOAL, NEIGHBORHOODS } from '@/data/places';
 import type { Profile } from '@/data/types';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/store/auth';
@@ -147,14 +148,18 @@ function EditProfile({
   const { saveProfile } = useAuth();
   const [name, setName] = useState(profile.name);
   const [neighborhood, setNeighborhood] = useState(profile.neighborhood);
-  const [routeFrom, setRouteFrom] = useState(profile.routeFrom);
+  const { location } = useRides();
+  const [spot, setSpot] = useState<SpotValue>({ place: profile.routeFrom, pinned: profile.spot });
+  const [picking, setPicking] = useState(false);
+  const routeFrom = spot.place;
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const changed =
     name.trim() !== profile.name ||
     neighborhood !== profile.neighborhood ||
-    routeFrom.trim() !== profile.routeFrom;
+    routeFrom.trim() !== profile.routeFrom ||
+    spot.pinned !== profile.spot;
   const valid = name.trim().length > 0 && name.trim().length <= 60 && routeFrom.trim().length > 1;
 
   const save = async () => {
@@ -165,6 +170,7 @@ function EditProfile({
       name: name.trim(),
       neighborhood,
       routeFrom: routeFrom.trim(),
+      spot: spotCoord(spot, location.center),
     });
     setSaving(false);
     if (e) setError(e);
@@ -195,21 +201,28 @@ function EditProfile({
         ))}
       </View>
 
-      <Field
-        label="Usual pickup spot"
-        value={routeFrom}
-        onChangeText={setRouteFrom}
-        placeholder="e.g. Grey Lynn shops"
+      <ThemedText type="smallBold">Usual pickup spot</ThemedText>
+      <SpotPreview
+        value={spot}
+        fallback={location.center}
+        onPress={() => setPicking(true)}
+        hint="Your default start"
       />
-      <View style={styles.row}>
-        {POPULAR_PLACES.map((p) => (
-          <Chip key={p} label={p} selected={routeFrom === p} onPress={() => setRouteFrom(p)} />
-        ))}
-      </View>
-      <ThemedText type="small" themeColor="textSecondary">
-        Usual trip: {routeFrom.trim() || 'Your spot'} ⇄ {CAMPUS.name}. It’s where new rides and
-        requests start by default.
-      </ThemedText>
+      {picking ? (
+        <SpotPicker
+          value={spot}
+          onDone={(v) => {
+            setSpot(v);
+            setPicking(false);
+          }}
+          onClose={() => setPicking(false)}
+          label="Usual pickup spot"
+          direction="toCampus"
+          showRoute={false}
+          usual={null}
+          fallback={location.center}
+        />
+      ) : null}
 
       <ThemedText type="small" themeColor="textSecondary">
         Email: {email} (your sign-in, can’t be changed here)

@@ -69,6 +69,8 @@ export type Profile = {
   neighborhood: string;
   /** The member's usual spot (suburb / pickup point), used to surface matching rides first */
   routeFrom: string;
+  /** Exact pin of the usual spot (map, location or address), null for older profiles */
+  spot: Coord | null;
   /** Always the campus for now; kept as a column so other destinations can be added later */
   routeTo: string;
 };

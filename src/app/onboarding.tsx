@@ -2,13 +2,15 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { Screen } from '@/components/screen';
+import { SpotPicker, SpotPreview, spotCoord, type SpotValue } from '@/components/spot-picker';
 import { ThemedText } from '@/components/themed-text';
-import { Button, Chip, Field, Ribbon, SectionLabel } from '@/components/ui';
+import { Button, Chip, Field, SectionLabel } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { CAMPUS } from '@/data/campus';
-import { NEIGHBORHOODS, POPULAR_PLACES } from '@/data/places';
+import { NEIGHBORHOODS } from '@/data/places';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/store/auth';
+import { useRides } from '@/store/rides';
 
 export default function OnboardingScreen() {
   const theme = useTheme();
@@ -17,9 +19,11 @@ export default function OnboardingScreen() {
   const [error, setError] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [neighborhood, setNeighborhood] = useState('Grey Lynn');
-  const [routeFrom, setRouteFrom] = useState('');
+  const { location } = useRides();
+  const [spot, setSpot] = useState<SpotValue | null>(null);
+  const [picking, setPicking] = useState(false);
 
-  const ready = Boolean(name.trim() && routeFrom.trim()) && !saving;
+  const ready = Boolean(name.trim() && spot?.place.trim()) && !saving;
 
   const finish = async () => {
     setSaving(true);
@@ -27,7 +31,8 @@ export default function OnboardingScreen() {
     const { error: e } = await saveProfile({
       name: name.trim(),
       neighborhood,
-      routeFrom: routeFrom.trim(),
+      routeFrom: spot?.place.trim() ?? '',
+      spot: spot ? spotCoord(spot, location.center) : null,
       routeTo: CAMPUS.name,
     });
     // On success the router guard moves to the app; only handle failure here.
@@ -40,7 +45,7 @@ export default function OnboardingScreen() {
   const fillDemo = () => {
     setName((n) => n || 'Hein');
     setNeighborhood('Grey Lynn');
-    setRouteFrom('Grey Lynn shops');
+    setSpot({ place: 'Grey Lynn shops', pinned: null });
   };
 
   return (
@@ -69,22 +74,31 @@ export default function OnboardingScreen() {
       </View>
 
       <SectionLabel>{`Your usual trip to ${CAMPUS.name}`}</SectionLabel>
-      <Field
-        label="Usual pickup spot"
-        value={routeFrom}
-        onChangeText={setRouteFrom}
-        placeholder="e.g. Grey Lynn shops"
-      />
-      <Suggestions onPick={setRouteFrom} current={routeFrom} />
-      <Ribbon
-        from={`📍 ${routeFrom.trim() || 'Your spot'}`}
-        fromNote="your usual spot"
-        to={`🎓 ${CAMPUS.name}`}
-        toNote="Mt Albert"
+      <SpotPreview
+        value={spot}
+        fallback={location.center}
+        onPress={() => setPicking(true)}
+        hint={`→ ${CAMPUS.fullName}`}
       />
       <ThemedText type="small" themeColor="textSecondary">
-        Neighbours driving past will see this spot. Your door is fine.
+        Neighbours driving past see this spot on the map. Your door is fine, or pick a nearby
+        corner.
       </ThemedText>
+      {picking ? (
+        <SpotPicker
+          value={spot ?? { place: '', pinned: null }}
+          onDone={(v) => {
+            setSpot(v);
+            setPicking(false);
+          }}
+          onClose={() => setPicking(false)}
+          label="Usual pickup spot"
+          direction="toCampus"
+          showRoute={false}
+          usual={null}
+          fallback={location.center}
+        />
+      ) : null}
 
       <View style={styles.actions}>
         {error ? (
@@ -102,16 +116,6 @@ export default function OnboardingScreen() {
         </ThemedText>
       </View>
     </Screen>
-  );
-}
-
-function Suggestions({ current, onPick }: { current: string; onPick: (v: string) => void }) {
-  return (
-    <View style={styles.row}>
-      {POPULAR_PLACES.map((p) => (
-        <Chip key={p} label={p} selected={current === p} onPress={() => onPick(p)} />
-      ))}
-    </View>
   );
 }
 

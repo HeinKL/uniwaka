@@ -29,13 +29,13 @@ import { RidesMap } from '@/components/rides-map';
 import { useTopInset } from '@/components/screen';
 import type { MapPin } from '@/components/rides-map.types';
 import { FilterPage, sameDayAt, type Filter } from '@/components/filter-page';
-import { SpotPicker, spotCoord } from '@/components/spot-picker';
+import { SpotPicker, spotCoord, usualSpot as usualSpotValue } from '@/components/spot-picker';
 import { useSwipeDown } from '@/components/swipe-down';
 import { ThemedText } from '@/components/themed-text';
 import { Avatar, Button, Card, IconCircle, Ribbon, Row, SeatDots, Tag } from '@/components/ui';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 import { CAMPUS, DIRECTION_LABEL, endpoints, meetingPoint, routeOf } from '@/data/campus';
-import { nearbyName, PLACES } from '@/data/places';
+import { nearbyName, usualCoord } from '@/data/places';
 import type { Coord, Direction, Ride, RideNeed } from '@/data/types';
 import { useTheme } from '@/hooks/use-theme';
 import {
@@ -140,7 +140,7 @@ export default function HomeScreen() {
   };
 
   // The viewer's own spot: real location, else their usual spot, else the campus
-  const usualSpot = PLACES[profile.routeFrom as keyof typeof PLACES];
+  const usualSpot = usualCoord(profile);
   const hereSpot: Coord = location.fallback ? (usualSpot ?? CAMPUS.coord) : location.center;
 
   /**
@@ -619,7 +619,7 @@ export default function HomeScreen() {
                 ? 'Show my ride'
                 : 'Show map';
           }}
-          usual={profile.routeFrom}
+          usual={usualSpotValue(profile)}
           fallback={hereSpot}
           onApply={(f) => {
             setFilters((fs) => ({ ...fs, [role]: f }));
@@ -665,7 +665,7 @@ export default function HomeScreen() {
           label="🧪 Test location"
           direction={direction}
           showRoute={false}
-          usual={profile.routeFrom}
+          usual={usualSpotValue(profile)}
           fallback={hereSpot}
         />
       )}

@@ -73,7 +73,7 @@ type Props = {
   /** Driver: the filter picks one of my rides, which fixes where I start (so no spot) */
   hasRide: (f: Filter) => boolean;
   /** For the spot picker: the usual spot and where to start without one */
-  usual: string;
+  usual: SpotValue | null;
   fallback: Coord;
   onApply: (f: Filter) => void;
   onClose: () => void;
