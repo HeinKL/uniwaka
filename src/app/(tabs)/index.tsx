@@ -876,9 +876,29 @@ export default function HomeScreen() {
                     subtitle="Tap a 🙋 on the map to offer a seat"
                   />
                 ) : null}
+                {tripRide && tripRide.id !== myRide?.id ? (
+                  // Another of my rides is due now (the search shows a different one): say which
+                  <Row
+                    first={!myRide}
+                    left={<IconCircle icon="🕐" />}
+                    title={`Due now · ${formatTripTime(tripRide)}`}
+                    subtitle={`${tripRide.direction === 'toCampus' ? 'From' : 'To'} ${tripRide.place} · ${acceptedStops(tripRide).length} of ${tripRide.seatsTotal} seats taken`}
+                    right={<Tag label="Open" />}
+                    onPress={() =>
+                      router.push({ pathname: '/ride/[id]', params: { id: tripRide.id } })
+                    }
+                  />
+                ) : null}
                 {tripRide ? (
                   // Starting shares my position; Home then shows the trip itself
-                  <Button label="▶ Start trip" onPress={() => startTrip(tripRide.id)} />
+                  <Button
+                    label={
+                      tripRide.id === myRide?.id
+                        ? '▶ Start trip'
+                        : `▶ Start trip · ${formatTripTime(tripRide)}`
+                    }
+                    onPress={() => startTrip(tripRide.id)}
+                  />
                 ) : !myRide ? (
                   <Button
                     label="Offer a ride"
