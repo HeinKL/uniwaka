@@ -6,6 +6,7 @@ import { Avatar, Card } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { routeOf } from '@/data/campus';
 import type { Ride } from '@/data/types';
+import { useSuburbs } from '@/hooks/use-suburbs';
 import { useTheme } from '@/hooks/use-theme';
 import {
   acceptedCount,
@@ -110,6 +111,7 @@ export function riderLook(status: RiderStatus, theme: Theme, opts: { seatsLeft?:
 export function RideCard({ ride }: { ride: Ride }) {
   const theme = useTheme();
   const { routes, now } = useRides();
+  const suburb = useSuburbs([ride.spot]);
   const left = seatsLeft(ride);
   const mine = myRequest(ride);
   const pendingForMe = ride.requests.filter((r) => r.status === 'pending').length;
@@ -172,7 +174,7 @@ export function RideCard({ ride }: { ride: Ride }) {
               themeColor="textSecondary"
               numberOfLines={1}
               style={styles.place}>
-              {ride.direction === 'toCampus' ? 'from' : 'to'} {ride.place}
+              {ride.direction === 'toCampus' ? 'from' : 'to'} {suburb(ride.spot, ride.place)}
             </ThemedText>
             {ride.repeatWeekly ? (
               <ThemedText type="small" themeColor="textSecondary">

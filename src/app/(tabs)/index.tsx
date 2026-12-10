@@ -37,6 +37,7 @@ import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 import { CAMPUS, DIRECTION_LABEL, endpoints, meetingPoint, routeOf } from '@/data/campus';
 import { nearbyName, usualCoord } from '@/data/places';
 import type { Coord, Direction, Ride, RideNeed } from '@/data/types';
+import { useSuburbs } from '@/hooks/use-suburbs';
 import { useTheme } from '@/hooks/use-theme';
 import {
   isMyNeed,
@@ -952,6 +953,7 @@ function OwnNeed({ need, onDone }: { need: RideNeed; onDone: () => void }) {
  */
 function SelectedRide({ ride, rider, onBack }: { ride: Ride; rider: Stop; onBack: () => void }) {
   const theme = useTheme();
+  const suburb = useSuburbs([ride.spot]);
   const { now, routes, requestSeat, cancelMyRequest } = useRides();
   const [busy, setBusy] = useState(false);
   const req = myRequest(ride);
@@ -1012,7 +1014,7 @@ function SelectedRide({ ride, rider, onBack }: { ride: Ride; rider: Stop; onBack
       <Row
         first
         left={<Avatar name={ride.driver.name} size={44} />}
-        title={`${first} · ${toCampus ? 'from' : 'to'} ${ride.place}`}
+        title={`${first} · ${toCampus ? 'from' : 'to'} ${suburb(ride.spot, ride.place)}`}
         subtitle={[
           `${toCampus ? 'At' : 'Leaves'} ${CAMPUS.name} ${formatDay(ride.departAt).toLowerCase()} ${t(new Date(ride.departAt))}`,
           stopAt ? `picks you up ~${t(stopAt)} at ${pickup.place}` : '',
@@ -1153,6 +1155,7 @@ function RideList({
 }) {
   const theme = useTheme();
   const { now, routes } = useRides();
+  const suburb = useSuburbs(drivers.map((r) => r.spot));
   const swipe = useSwipeDown(onToggle);
   const ask = () =>
     router.push({
@@ -1232,7 +1235,7 @@ function RideList({
                   first={i === 0}
                   onPress={() => onSelect(r.id)}
                   left={<Avatar name={r.driver.name} size={44} />}
-                  title={`${r.driver.name.split(' ')[0]} · ${direction === 'toCampus' ? 'from' : 'to'} ${r.place}`}
+                  title={`${r.driver.name.split(' ')[0]} · ${direction === 'toCampus' ? 'from' : 'to'} ${suburb(r.spot, r.place)}`}
                   subtitle={[
                     `${direction === 'toCampus' ? 'At' : 'Leaves'} ${CAMPUS.name} ${formatDay(r.departAt).toLowerCase()} ${t(new Date(r.departAt))}`,
                     mine
