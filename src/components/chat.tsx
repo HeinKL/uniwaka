@@ -104,7 +104,13 @@ export function ChatSheet({ ride, onClose }: { ride: Ride; onClose: () => void }
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
       <GestureHandlerRootView style={styles.fill}>
-        <KeyboardAvoidingView behavior="padding" style={[styles.frame, wide && styles.frameWide]}>
+        <KeyboardAvoidingView
+          behavior="padding"
+          style={[
+            styles.frame,
+            wide && styles.frameWide,
+            { paddingTop: insets.top + Spacing.two },
+          ]}>
           <Pressable
             accessibilityLabel="Close chat"
             style={[StyleSheet.absoluteFill, styles.backdrop]}
@@ -117,7 +123,9 @@ export function ChatSheet({ ride, onClose }: { ride: Ride; onClose: () => void }
               wide ? styles.sheetWide : styles.sheetPhone,
               {
                 backgroundColor: theme.background,
-                height: height * (wide ? 0.75 : 0.88),
+                // Shrinks when the keyboard opens, so the header stays on screen
+                flexBasis: height * (wide ? 0.75 : 0.88),
+                flexShrink: 1,
                 paddingBottom: wide ? Spacing.three : insets.bottom + Spacing.two,
               },
               swipe.style,

@@ -119,6 +119,10 @@ export function FilterPage({
     const base = at ?? defaultSearchTime(direction, now);
     const next = new Date(day);
     next.setHours(base.getHours(), base.getMinutes(), 0, 0);
+    // Today after that time has passed: the next quarter hour instead
+    if (next.getTime() <= now) {
+      next.setTime(Math.ceil((now + 60_000) / (15 * 60_000)) * 15 * 60_000);
+    }
     setDraft({ ...draft, at: next });
   };
 

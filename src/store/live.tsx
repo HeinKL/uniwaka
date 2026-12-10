@@ -43,8 +43,8 @@ type LiveContextValue = {
   myPosition: Coord | null;
   /** Start sharing my position for a ride I drive; false if location isn't allowed */
   startTrip: (tripId: string) => Promise<boolean>;
-  /** Stop sharing and remove the live trip */
-  endTrip: () => Promise<void>;
+  /** Stop sharing and remove the live trip (this ride's, even if sharing already stopped) */
+  endTrip: (tripId: string) => Promise<void>;
   /** Mark a rider picked up / dropped off (or undo); `memberId` as in the ride's requests */
   setDone: (tripId: string, memberId: string, done: boolean) => void;
 };
@@ -62,11 +62,14 @@ export const isFresh = (l: LiveTrip | undefined, now: number) =>
 export function LiveProvider({ children }: { children: ReactNode }) {
   const { session } = useAuth();
   const myId = session?.user.id ?? null;
+  // Sharing belongs to one sign-in: signing out (or in as someone else) must not leave a trip
+  // looking shared after its location watch has stopped
+  const signIn = session ? `${session.user.id}|${session.user.last_sign_in_at ?? ''}` : null;
   const [rows, setRows] = useState<{ userId: string | null; trips: Record<string, LiveTrip> }>({
     userId: null,
     trips: {},
   });
-  const [sharing, setSharing] = useState<string | null>(null);
+  const [sharing, setSharing] = useState<{ tripId: string; signIn: string } | null>(null);
   const [myPosition, setMyPosition] = useState<Coord | null>(null);
   const watch = useRef<Location.LocationSubscription | null>(null);
   const lastSent = useRef(0);
@@ -161,8 +164,8 @@ export function LiveProvider({ children }: { children: ReactNode }) {
 
   const value: LiveContextValue = {
     liveTrip: (tripId) => current[tripId],
-    sharing: myId ? sharing : null,
-    myPosition: myId ? myPosition : null,
+    sharing: sharing && sharing.signIn === signIn ? sharing.tripId : null,
+    myPosition: sharing && sharing.signIn === signIn ? myPosition : null,
     startTrip: async (tripId) => {
       const { granted } = await Location.requestForegroundPermissionsAsync();
       if (!granted) {
@@ -176,7 +179,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       // Resuming keeps who's already been picked up
       done.current = current[tripId]?.doneRiders.map((id) => (id === ME ? (myId ?? id) : id)) ?? [];
       sharingRef.current = tripId;
-      setSharing(tripId);
+      if (signIn) setSharing({ tripId, signIn });
       lastSent.current = 0;
       watch.current = await Location.watchPositionAsync(
         { accuracy: Location.Accuracy.High, distanceInterval: 15, timeInterval: 4000 },
@@ -187,10 +190,8 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       );
       return true;
     },
-    endTrip: async () => {
-      const tripId = sharingRef.current;
+    endTrip: async (tripId) => {
       stopWatching();
-      if (!tripId) return;
       const { error } = await supabase.from('trip_live').delete().eq('trip_id', tripId);
       if (error) notify('Couldn’t end the trip', error.message);
     },

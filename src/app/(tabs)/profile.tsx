@@ -124,7 +124,9 @@ export default function ProfileScreen() {
       <SectionLabel>Account</SectionLabel>
       <ThemedText type="small" themeColor="textSecondary">
         Your profile, trips and seat requests are saved securely in the Uniwaka database. Other
-        members can see the trips you post and your name, but never your exact location.
+        members see your name and the spots you choose. Only a driver who accepts you gets your
+        pickup’s street address, and your live position is shared only while you drive a trip, with
+        the riders on it.
       </ThemedText>
       <Button variant="danger" label="Sign out" onPress={signOut} />
     </Screen>

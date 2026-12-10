@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+
 import { CAMPUS } from '@/data/campus';
 import { PLACES, POPULAR_PLACES } from '@/data/places';
 import type { Coord } from '@/data/types';
@@ -10,6 +12,16 @@ export type PlaceSuggestion = {
   detail: string;
   coord: Coord;
 };
+
+/**
+ * Photon refuses Android's default network client (okhttp's user agent gets 403), so name the
+ * app instead. Not on web: browsers send their own (accepted), and a custom header there would
+ * add a CORS preflight.
+ */
+const PHOTON_HEADERS: Record<string, string> =
+  Platform.OS === 'web'
+    ? {}
+    : { 'User-Agent': 'Uniwaka/1.0 (non-profit community carpool app, Auckland NZ)' };
 
 /** Auckland region (minLon, minLat, maxLon, maxLat): every trip starts or ends near Unitec. */
 const AUCKLAND_BBOX = '174.2,-37.4,175.6,-36.1';
@@ -56,7 +68,7 @@ export async function searchPlaces(
   const url =
     `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=6&lang=en` +
     `&bbox=${AUCKLAND_BBOX}&lat=${CAMPUS.coord.latitude}&lon=${CAMPUS.coord.longitude}`;
-  const res = await fetch(url, { signal });
+  const res = await fetch(url, { signal, headers: PHOTON_HEADERS });
   if (!res.ok) throw new Error(`Place search failed (${res.status})`);
   const json = (await res.json()) as { features?: PhotonFeature[] };
 
@@ -99,7 +111,7 @@ export function streetAddress(coord: Coord): Promise<string | null> {
   if (cached) return cached;
   const lookup = (async () => {
     const url = `https://photon.komoot.io/reverse?lat=${coord.latitude}&lon=${coord.longitude}&lang=en&limit=1`;
-    const res = await fetch(url);
+    const res = await fetch(url, { headers: PHOTON_HEADERS });
     if (!res.ok) throw new Error(`Address lookup failed (${res.status})`);
     const json = (await res.json()) as {
       features?: (PhotonFeature & { properties: { postcode?: string; state?: string } })[];

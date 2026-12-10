@@ -292,7 +292,7 @@ export function DriverTrip({ ride, onClose }: { ride: Ride; onClose: () => void 
         variant={arrived ? 'primary' : 'danger'}
         label={arrived ? 'Finish trip' : 'End trip'}
         onPress={() => {
-          endTrip();
+          endTrip(ride.id);
           onClose();
         }}
       />
