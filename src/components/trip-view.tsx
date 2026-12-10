@@ -17,7 +17,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { isFresh, useLive } from '@/store/live';
 import { ME, useRides } from '@/store/rides';
 import { formatTime } from '@/utils/format';
-import { distanceKm } from '@/utils/geo';
+import { boundsOf, distanceKm } from '@/utils/geo';
 import { fetchDirections, type Directions, type RouteTable } from '@/utils/routing';
 import { acceptedStops, BE_EARLY_MIN, planRide, routeEnds } from '@/utils/timing';
 
@@ -214,7 +214,8 @@ export function DriverTrip({ ride, onClose }: { ride: Ride; onClose: () => void 
     <TripShell
       pins={pins}
       route={dir?.line}
-      fitTo={myPosition ? [myPosition, target] : [target]}
+      // The whole road route, which can bulge well outside the car-to-stop box
+      fitTo={boundsOf([...(myPosition ? [myPosition] : []), target, ...(dir?.line ?? [])])}
       onClose={onClose}>
       <View style={styles.headRow}>
         <View style={{ flex: 1 }}>
@@ -365,7 +366,7 @@ export function RiderTrip({ ride, onClose }: { ride: Ride; onClose: () => void }
     <TripShell
       pins={pins}
       route={dir?.line}
-      fitTo={live ? [live.spot, target] : [target]}
+      fitTo={boundsOf([...(live ? [live.spot] : []), target, ...(dir?.line ?? [])])}
       onClose={onClose}>
       <ThemedText style={styles.title}>{headline}</ThemedText>
       {live && !fresh ? (

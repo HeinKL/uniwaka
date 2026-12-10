@@ -46,6 +46,7 @@ import {
 import { isFresh, useLive } from '@/store/live';
 import { useMode, type Mode } from '@/store/mode';
 import { formatDay, formatTime, formatTripTime } from '@/utils/format';
+import { boundsOf } from '@/utils/geo';
 import {
   acceptedStops,
   canJoin,
@@ -388,6 +389,8 @@ export default function HomeScreen() {
     ...drivers.map((r) => r.spot),
     ...riders.map((n) => n.spot),
     ...myRiders.map((p) => p.spot),
+    // The drawn route too, so a road that bulges outside the pins isn't cut off
+    ...boundsOf(route ?? []),
   ];
 
   // What the filter button shows while closed, so it's clear what the map is filtered to
