@@ -1,20 +1,22 @@
 import { useKeepAwake } from 'expo-keep-awake';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, View } from 'react-native';
 
-import { ChatButton } from '@/components/chat';
-import { PickupAddress } from '@/components/pickup-address';
+import { ChatSheet } from '@/components/chat';
+import { directionsUrl } from '@/components/pickup-address';
 import { ThemedText } from '@/components/themed-text';
-import { Button } from '@/components/ui';
+import { Avatar, Badge, Button } from '@/components/ui';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { CAMPUS } from '@/data/campus';
 import type { Coord, Ride } from '@/data/types';
 import { useTheme } from '@/hooks/use-theme';
+import { useChat } from '@/store/chat';
 import { isFresh, useLive } from '@/store/live';
 import { ME, useRides } from '@/store/rides';
 import { formatTime } from '@/utils/format';
 import { distanceKm } from '@/utils/geo';
 import { fetchDirections, type Directions, type RouteTable } from '@/utils/routing';
+import { streetAddress } from '@/utils/place-search';
 import { acceptedStops, BE_EARLY_MIN, planRide, routeEnds } from '@/utils/timing';
 
 /** A trip can be started this long before the driver has to leave (time for pickup chats)… */
@@ -91,115 +93,235 @@ function useDirections(from: Coord | null, to: Coord) {
 const metres = (m: number) =>
   m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m / 10) * 10} m`;
 
-function Steps({ dir }: { dir: Directions | null }) {
+/** Where the driver's trip stands: the next stop (or the end), and directions to it. */
+function useDriverLeg(ride: Ride) {
+  const { routes } = useRides();
+  const { myPosition, liveTrip } = useLive();
+  const plan = planRide(routes, ride, acceptedStops(ride));
+  const done = liveTrip(ride.id)?.doneRiders ?? [];
+  const [, end] = routeEnds(ride);
+  const next = plan.stops.find((st) => !done.includes(st.memberId));
+  const dir = useDirections(myPosition, next?.spot ?? end);
+  return { plan, done, end, next, dir, myPosition };
+}
+
+/** A street address for a point (looked up once), or null while unknown. */
+function useAddress(spot: Coord) {
+  const [address, setAddress] = useState<string | null>(null);
+  const key = `${spot.latitude},${spot.longitude}`;
+  useEffect(() => {
+    let active = true;
+    streetAddress(spot).then((a) => active && setAddress(a));
+    return () => {
+      active = false;
+    };
+    // Only when the point changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return address;
+}
+
+/** Round icon button for the trip sheet (message, navigate). */
+function RoundButton({
+  icon,
+  label,
+  badge = 0,
+  onPress,
+}: {
+  icon: string;
+  label: string;
+  badge?: number;
+  onPress: () => void;
+}) {
   const theme = useTheme();
-  if (!dir) return null;
   return (
-    <View style={[styles.steps, { borderColor: theme.border }]}>
-      {dir.steps.slice(0, 4).map((s, i) => (
-        <View key={i} style={styles.step}>
-          <ThemedText style={styles.arrow}>{s.icon}</ThemedText>
-          <ThemedText type={i === 0 ? 'smallBold' : 'small'} style={{ flex: 1 }}>
-            {s.text}
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      hitSlop={4}
+      style={({ pressed }) => [
+        styles.round,
+        { backgroundColor: theme.backgroundElement, opacity: pressed ? 0.7 : 1 },
+      ]}>
+      <ThemedText style={styles.roundIcon}>{icon}</ThemedText>
+      <Badge count={badge} style={styles.roundBadge} />
+    </Pressable>
+  );
+}
+
+/** 💬 as a round button with the unread count, opening the ride's chat. */
+function MessageButton({ ride, who }: { ride: Ride; who: string }) {
+  const { unreadCount } = useChat();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <RoundButton
+        icon="💬"
+        label={`Message ${who}`}
+        badge={unreadCount(ride.id)}
+        onPress={() => setOpen(true)}
+      />
+      {open ? <ChatSheet ride={ride} onClose={() => setOpen(false)} /> : null}
+    </>
+  );
+}
+
+/**
+ * The driver's turn-by-turn banner at the top of Home during a trip, like a navigation app:
+ * the next turn large (arrow, distance, road), then the one after.
+ */
+export function NavBanner({ ride }: { ride: Ride }) {
+  const { dir, next, myPosition } = useDriverLeg(ride);
+  const steps = dir?.steps.filter((s) => s.text !== 'Arrive') ?? [];
+  const now = steps[0];
+  const then = steps[1];
+  return (
+    <View style={styles.nav}>
+      {!myPosition || !now ? (
+        <ThemedText style={styles.navText}>
+          {myPosition ? 'Finding the route…' : 'Finding your location…'}
+        </ThemedText>
+      ) : (
+        <View style={styles.navRow}>
+          <ThemedText style={styles.navArrow}>{now.icon}</ThemedText>
+          <View style={{ flex: 1 }}>
+            <ThemedText style={styles.navDistance}>{metres(now.metres)}</ThemedText>
+            <ThemedText style={styles.navText} numberOfLines={2}>
+              {now.text}
+            </ThemedText>
+            {then ? (
+              <ThemedText style={styles.navThen} numberOfLines={1}>
+                Then {then.icon} {then.text}
+              </ThemedText>
+            ) : (
+              <ThemedText style={styles.navThen} numberOfLines={1}>
+                Then arrive at {next ? next.place : 'your destination'}
+              </ThemedText>
+            )}
+          </View>
+        </View>
+      )}
+    </View>
+  );
+}
+
+/**
+ * The driver's trip sheet at the bottom of Home: who's next (avatar, minutes, distance, place and
+ * street address), Message and Navigate, then one big action for the moment: "Picked up …" at a
+ * pickup, "Finish trip" at the end. Keeps the screen awake while it's showing.
+ */
+export function DriverTripSheet({ ride }: { ride: Ride }) {
+  useKeepAwake();
+  const theme = useTheme();
+  const { memberName } = useRides();
+  const { setDone, endTrip } = useLive();
+  const { plan, done, end, next, dir, myPosition } = useDriverLeg(ride);
+  const toCampus = ride.direction === 'toCampus';
+  const target = next?.spot ?? end;
+  const address = useAddress(target);
+  const name = next ? first(memberName(next.memberId)) : '';
+  const place = next ? next.place : toCampus ? CAMPUS.fullName : ride.place;
+  const eta = dir ? `${Math.max(1, Math.round(dir.min))} min · ${dir.km.toFixed(1)} km` : '…';
+  const atTarget = myPosition && distanceKm(myPosition, target) < AT_STOP_KM;
+  const lastDone = [...plan.stops].reverse().find((st) => done.includes(st.memberId));
+  return (
+    <View style={[styles.sheet, { backgroundColor: theme.background }]}>
+      <View style={[styles.handle, { backgroundColor: theme.backgroundSelected }]} />
+      <View style={styles.who}>
+        {next ? (
+          <Avatar name={memberName(next.memberId)} size={48} />
+        ) : (
+          <View style={[styles.endIcon, { backgroundColor: theme.primarySoft }]}>
+            <ThemedText style={styles.roundIcon}>{toCampus ? '🎓' : '🏁'}</ThemedText>
+          </View>
+        )}
+        <View style={{ flex: 1 }}>
+          <ThemedText style={styles.title} numberOfLines={1}>
+            {next ? `${toCampus ? 'Pick up' : 'Drop off'} ${name}` : `Drive to ${place}`}
           </ThemedText>
-          {s.metres > 0 ? (
-            <ThemedText type="small" themeColor="textSecondary">
-              {metres(s.metres)}
+          <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+            {eta} · {next ? place : 'last stop'}
+          </ThemedText>
+          {address && address !== place ? (
+            <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+              {address}
             </ThemedText>
           ) : null}
         </View>
-      ))}
-      <ThemedText type="small" themeColor="textSecondary">
-        No live traffic. For spoken directions, use Directions to open your maps app.
+        <MessageButton ride={ride} who="your riders" />
+        <RoundButton
+          icon="↗"
+          label={`Navigate to ${address ?? place} in your maps app`}
+          onPress={() => Linking.openURL(directionsUrl(target))}
+        />
+      </View>
+      {next ? (
+        <Button
+          label={toCampus ? `Picked up ${name}` : `Dropped off ${name}`}
+          variant={atTarget ? 'primary' : 'secondary'}
+          onPress={() => setDone(ride.id, next.memberId, true)}
+        />
+      ) : (
+        <Button
+          label="Finish trip"
+          variant={atTarget ? 'primary' : 'secondary'}
+          onPress={() => endTrip(ride.id)}
+        />
+      )}
+      <View style={styles.links}>
+        {next ? (
+          <Pressable accessibilityRole="button" onPress={() => endTrip(ride.id)} hitSlop={8}>
+            <ThemedText type="small" themeColor="danger">
+              End trip
+            </ThemedText>
+          </Pressable>
+        ) : (
+          <View />
+        )}
+        {lastDone ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setDone(ride.id, lastDone.memberId, false)}
+            hitSlop={8}>
+            <ThemedText type="small" themeColor="primary">
+              Undo “{toCampus ? 'picked up' : 'dropped off'} {first(memberName(lastDone.memberId))}”
+            </ThemedText>
+          </Pressable>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+/** The rider's floating pill at the top of Home during a trip: when and where to be picked up. */
+export function RiderTripPill({ ride }: { ride: Ride }) {
+  const theme = useTheme();
+  const { routes } = useRides();
+  const { liveTrip } = useLive();
+  const mine = planRide(routes, ride, acceptedStops(ride)).stops.find((st) => st.memberId === ME);
+  const onBoard = liveTrip(ride.id)?.doneRiders.includes(ME);
+  const toCampus = ride.direction === 'toCampus';
+  const text = onBoard
+    ? `🎓 Arriving ${toCampus ? CAMPUS.name : (mine?.place ?? ride.place)} about ${t(new Date(ride.departAt))}`
+    : mine
+      ? `🕐 ${toCampus ? 'Pickup' : 'Drop-off'} ~${t(mine.at)} · ${mine.place}`
+      : `🕐 ${t(new Date(ride.departAt))} · ${ride.place}`;
+  return (
+    <View style={[styles.pill, { backgroundColor: theme.background }]}>
+      <ThemedText type="smallBold" numberOfLines={1}>
+        {text}
       </ThemedText>
     </View>
   );
 }
 
 /**
- * The driver's trip, shown on Home (there's no separate trip screen): the next stop with minutes
- * and distance, its address with Directions, "✓ … is in the car", the next turns, who's been
- * picked up (with Undo), Message and End trip. The route is drawn on Home's map. The screen
- * stays on while this is showing.
+ * The rider's trip sheet at the bottom of Home: a big status ("Test is 5 min away", "Test is
+ * here", "On the way to Unitec"), when to be at the spot, trip progress, and the driver with
+ * Message. Warns when the driver's position has paused.
  */
-export function DriverTripCard({ ride }: { ride: Ride }) {
-  useKeepAwake();
-  const theme = useTheme();
-  const { height } = useWindowDimensions();
-  const { routes, memberName } = useRides();
-  const { myPosition, liveTrip, setDone, endTrip } = useLive();
-  const toCampus = ride.direction === 'toCampus';
-  const plan = planRide(routes, ride, acceptedStops(ride));
-  const done = liveTrip(ride.id)?.doneRiders ?? [];
-  const [, end] = routeEnds(ride);
-  const next = plan.stops.find((st) => !done.includes(st.memberId));
-  const dir = useDirections(myPosition, next?.spot ?? end);
-  const eta = dir ? ` · ${Math.max(1, Math.round(dir.min))} min · ${dir.km.toFixed(1)} km` : '';
-  const atStop = next && myPosition && distanceKm(myPosition, next.spot) < AT_STOP_KM;
-  const arrived = !next && myPosition && distanceKm(myPosition, end) < AT_STOP_KM;
-  return (
-    <View style={[styles.homeCard, { backgroundColor: theme.background }]}>
-      <ScrollView style={{ maxHeight: height * 0.48 }} contentContainerStyle={styles.homeBody}>
-        {!myPosition ? (
-          <ThemedText type="small" themeColor="textSecondary">
-            Finding your location…
-          </ThemedText>
-        ) : null}
-        <ThemedText type="small" themeColor="textSecondary">
-          {arrived ? 'You’ve arrived' : next ? `Next${eta}` : `Last stop${eta}`}
-        </ThemedText>
-        {next ? (
-          <>
-            <ThemedText type="smallBold">
-              {toCampus ? 'Pick up' : 'Drop off'} {first(memberName(next.memberId))} · planned{' '}
-              {t(next.at)}
-            </ThemedText>
-            <PickupAddress place={next.place} spot={next.spot} />
-            <Button
-              label={
-                toCampus
-                  ? `✓ ${first(memberName(next.memberId))} is in the car`
-                  : `✓ Dropped off ${first(memberName(next.memberId))}`
-              }
-              variant={atStop ? 'primary' : 'secondary'}
-              onPress={() => setDone(ride.id, next.memberId, true)}
-            />
-          </>
-        ) : (
-          <PickupAddress place={toCampus ? CAMPUS.fullName : ride.place} spot={end} />
-        )}
-        {arrived ? null : <Steps dir={dir} />}
-        {plan.stops
-          .filter((st) => done.includes(st.memberId))
-          .map((st) => (
-            <View key={st.memberId} style={styles.doneRow}>
-              <ThemedText type="small" style={{ flex: 1 }}>
-                ✓ {first(memberName(st.memberId))} {toCampus ? 'picked up' : 'dropped off'}
-              </ThemedText>
-              <Pressable onPress={() => setDone(ride.id, st.memberId, false)} hitSlop={8}>
-                <ThemedText type="small" themeColor="primary">
-                  Undo
-                </ThemedText>
-              </Pressable>
-            </View>
-          ))}
-        <ChatButton ride={ride} />
-        <Button
-          variant={arrived ? 'primary' : 'danger'}
-          label={arrived ? 'Finish trip' : 'End trip'}
-          onPress={() => endTrip(ride.id)}
-        />
-      </ScrollView>
-    </View>
-  );
-}
-
-/**
- * A rider's trip, shown on Home: how far away the car is (or that they're on board), when to be
- * at the spot, a note if the driver's position has paused, and Message. The car and its route
- * are on Home's map.
- */
-export function RiderTripCard({ ride }: { ride: Ride }) {
+export function RiderTripSheet({ ride }: { ride: Ride }) {
   const theme = useTheme();
   const { routes, now } = useRides();
   const { liveTrip } = useLive();
@@ -207,72 +329,131 @@ export function RiderTripCard({ ride }: { ride: Ride }) {
   const fresh = isFresh(live, now);
   const toCampus = ride.direction === 'toCampus';
   const mine = planRide(routes, ride, acceptedStops(ride)).stops.find((st) => st.memberId === ME);
-  const done = live?.doneRiders.includes(ME) ?? false;
+  const onBoard = live?.doneRiders.includes(ME) ?? false;
   const [, end] = routeEnds(ride);
   const driver = first(ride.driver.name);
-  const target = !done && mine ? mine.spot : toCampus ? end : (mine?.spot ?? end);
+  const target = !onBoard && mine ? mine.spot : toCampus ? end : (mine?.spot ?? end);
   const dir = useDirections(live?.spot ?? null, target);
   const mins = dir ? Math.max(1, Math.round(dir.min)) : null;
+  const here = !onBoard && live && mine && distanceKm(live.spot, mine.spot) < AT_STOP_KM;
   const ago = live ? Math.round((now - new Date(live.updatedAt).getTime()) / 60_000) : 0;
-  const headline = done
+  const status = onBoard
     ? toCampus
-      ? `On board · arriving ${CAMPUS.name}${mins ? ` in about ${mins} min` : ''}`
-      : `Dropped off at ${mine?.place ?? ride.place}`
-    : `${driver} is ${mins ? `${mins} min away` : 'on the way'}`;
+      ? `On the way to ${CAMPUS.name}`
+      : `On the way to ${mine?.place ?? ride.place}`
+    : here
+      ? `${driver} is here`
+      : `${driver} is ${mins ? `${mins} min away` : 'on the way'}`;
+  const sub = onBoard
+    ? mins
+      ? `Arriving in about ${mins} min`
+      : 'Enjoy the ride'
+    : mine && toCampus
+      ? `Be at ${mine.place} by ${t(new Date(mine.at.getTime() - BE_EARLY_MIN * 60_000))}`
+      : `Meet ${driver} at ${CAMPUS.name}`;
+  const stops = toCampus ? ['Pickup', CAMPUS.name] : [CAMPUS.name, 'Drop-off'];
   return (
-    <View style={[styles.homeCard, styles.homeBody, { backgroundColor: theme.background }]}>
-      <ThemedText type="smallBold" style={styles.headline}>
-        {headline}
+    <View style={[styles.sheet, { backgroundColor: theme.background }]}>
+      <View style={[styles.handle, { backgroundColor: theme.backgroundSelected }]} />
+      <ThemedText style={styles.status}>{status}</ThemedText>
+      <ThemedText type="small" themeColor="textSecondary">
+        {sub}
       </ThemedText>
       {live && !fresh ? (
         <ThemedText type="small" themeColor="danger">
           Last seen {ago} min ago: {driver}’s app may be closed. Message them if you’re unsure.
         </ThemedText>
       ) : null}
-      {mine && !done && toCampus ? (
-        <ThemedText type="small" themeColor="textSecondary">
-          Be at {mine.place} by {t(new Date(mine.at.getTime() - BE_EARLY_MIN * 60_000))} · planned
-          pickup {t(mine.at)}. {driver} taps “in the car” when you’re picked up.
+      {/* Progress: pickup, then the destination */}
+      <View style={styles.progress}>
+        <View style={[styles.dot, { backgroundColor: theme.accepted }]} />
+        <ThemedText type="small" style={onBoard ? { color: theme.textSecondary } : undefined}>
+          {stops[0]}
         </ThemedText>
-      ) : null}
-      <ChatButton ride={ride} />
+        <View
+          style={[styles.track, { backgroundColor: onBoard ? theme.accepted : theme.border }]}
+        />
+        <View
+          style={[
+            styles.dot,
+            {
+              backgroundColor: onBoard ? theme.accepted : theme.background,
+              borderColor: theme.accepted,
+            },
+          ]}
+        />
+        <ThemedText type="small">{stops[1]}</ThemedText>
+      </View>
+      <View style={[styles.who, styles.driverRow, { borderTopColor: theme.border }]}>
+        <Avatar name={ride.driver.name} size={44} />
+        <View style={{ flex: 1 }}>
+          <ThemedText type="smallBold" numberOfLines={1}>
+            {ride.driver.name}
+          </ThemedText>
+          <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+            Driver{ride.driver.neighborhood ? ` · ${ride.driver.neighborhood}` : ''}
+          </ThemedText>
+        </View>
+        <MessageButton ride={ride} who={driver} />
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  homeCard: {
+  nav: {
     width: '100%',
     maxWidth: MaxContentWidth,
+    backgroundColor: '#14201A',
     borderRadius: 18,
+    padding: Spacing.three,
+    boxShadow: '0 6px 20px rgba(0,0,0,0.3)',
+  },
+  navRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
+  navArrow: { color: '#ffffff', fontSize: 40, lineHeight: 46, width: 44, textAlign: 'center' },
+  navDistance: { color: '#ffffff', fontSize: 26, lineHeight: 30, fontWeight: 800 },
+  navText: { color: '#ffffff', fontSize: 17, lineHeight: 22, fontWeight: 600 },
+  navThen: { color: '#B7C6BE', fontSize: 14, lineHeight: 19, marginTop: 4 },
+  sheet: {
+    width: '100%',
+    maxWidth: MaxContentWidth,
+    borderRadius: 22,
+    padding: Spacing.three,
+    paddingTop: Spacing.two,
+    gap: Spacing.two,
+    boxShadow: '0 -4px 24px rgba(0,0,0,0.2)',
+  },
+  handle: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, marginBottom: 4 },
+  who: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  endIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  title: { fontSize: 19, lineHeight: 24, fontWeight: 700 },
+  status: { fontSize: 22, lineHeight: 28, fontWeight: 800 },
+  round: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  roundIcon: { fontSize: 20, lineHeight: 24 },
+  roundBadge: { top: -4, right: -4 },
+  links: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  pill: {
+    alignSelf: 'center',
+    maxWidth: '100%',
+    borderRadius: 999,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: 10,
     boxShadow: '0 4px 16px rgba(0,0,0,0.18)',
   },
-  homeBody: { padding: Spacing.three, gap: Spacing.two },
-  headline: { fontSize: 17 },
-  fill: { flex: 1 },
-  map: { flex: 1, minHeight: 260 },
-  close: {
-    position: 'absolute',
-    left: Spacing.three,
-    borderRadius: 999,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    boxShadow: '0 2px 10px rgba(0,0,0,0.2)',
-  },
-  sheet: { flexGrow: 0, maxHeight: '58%' },
-  sheetBody: {
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
-    padding: Spacing.three,
-    gap: Spacing.three,
-  },
-  headRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
-  title: { fontSize: 20, lineHeight: 26, fontWeight: 700 },
-  card: { borderRadius: 16, padding: Spacing.three, gap: Spacing.two },
-  steps: { gap: Spacing.two, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: Spacing.two },
-  step: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
-  arrow: { width: 24, textAlign: 'center', fontSize: 18 },
-  doneList: { gap: Spacing.one },
-  doneRow: { flexDirection: 'row', alignItems: 'center' },
+  progress: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingVertical: 4 },
+  dot: { width: 12, height: 12, borderRadius: 6, borderWidth: 2, borderColor: 'transparent' },
+  track: { flex: 1, height: 3, borderRadius: 2 },
+  driverRow: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: Spacing.two },
 });
