@@ -53,6 +53,7 @@ import {
   freshPending,
   planRide,
   rideLine,
+  routeEnds,
   timeFits,
   type Stop,
 } from '@/utils/timing';
@@ -110,7 +111,7 @@ export default function HomeScreen() {
   const [sheet, setSheet] = useState<'rides' | null>(null);
   // The live trip view (driver's trip, or a rider following their driver)
   const [tripOpen, setTripOpen] = useState(false);
-  const { sharing, liveTrip } = useLive();
+  const { sharing, liveTrip, myPosition } = useLive();
 
   // Home places its own 🔔 in the bottom row (lined up with the main button), so the floating one
   // used on other tabs is hidden here
@@ -290,6 +291,15 @@ export default function HomeScreen() {
       : [];
   const selectedRider = myRiders.find((p) => p.pinId === selectedId);
 
+  // During a trip the car is where the phone is, not at the ride's starting spot: my own car
+  // (driving, while sharing) and other drivers sharing their position (riding)
+  const myCar =
+    role === 'driving' && myRide && sharing === myRide.id && myPosition ? myPosition : null;
+  const carOf = (r: Ride) => {
+    const live = liveTrip(r.id);
+    return live && isFresh(live, now) ? live.spot : r.spot;
+  };
+
   const pins: MapPin[] = [
     {
       id: CAMPUS_PIN_ID,
@@ -302,9 +312,9 @@ export default function HomeScreen() {
       ? {
           id: ownPost.id,
           kind: role === 'driving' ? 'driver' : 'rider',
-          coordinate: ownPost.spot,
+          coordinate: myCar && ownPost.id === myRide?.id ? myCar : ownPost.spot,
           mine: true,
-          title: role === 'driving' ? 'Your ride' : 'Your request',
+          title: myCar ? 'You (on the trip)' : role === 'driving' ? 'Your ride' : 'Your request',
         }
       : { id: ME_PIN_ID, kind: 'me', coordinate: mySpot, mine: true, title: 'Your spot' },
     // Dev: keep the test location visible even when your own post sets the spot
@@ -325,7 +335,7 @@ export default function HomeScreen() {
         ? {
             id: g[0].id,
             kind: 'driver' as const,
-            coordinate: g[0].spot,
+            coordinate: carOf(g[0]),
             mine: false,
             title: `${g[0].driver.name} · ${DIRECTION_LABEL[g[0].direction]}`,
             status: statuses[0],
@@ -364,8 +374,24 @@ export default function HomeScreen() {
   // Driving: always show my route. Riding: show the selected driver's route.
   // The route on real roads: mine (with my riders) when driving; the selected driver's,
   // through my pickup, when riding
-  const route =
-    role === 'driving'
+  // A trip in progress: from where I am now, through the riders not picked up yet, to the end
+  // (the position is rounded to about 100 m so the road path isn't fetched again every step)
+  const liveRoute =
+    myCar && myRide
+      ? routes.line([
+          {
+            latitude: Math.round(myCar.latitude * 1000) / 1000,
+            longitude: Math.round(myCar.longitude * 1000) / 1000,
+          },
+          ...planRide(routes, myRide, acceptedStops(myRide))
+            .stops.filter((st) => !(liveTrip(myRide.id)?.doneRiders ?? []).includes(st.memberId))
+            .map((st) => st.spot),
+          routeEnds(myRide)[1],
+        ])
+      : null;
+  const route = liveRoute
+    ? liveRoute
+    : role === 'driving'
       ? rideLine(
           routes,
           myRide ?? { direction, spot: mySpot, departAt: new Date(now).toISOString() },
