@@ -425,16 +425,81 @@ export default function HomeScreen() {
             ...(myRequest(selectedRide) ? [] : [myStop]),
           ])
         : undefined;
-  const allPoints: Coord[] = [
-    mySpot,
-    ...(location.test ? [hereSpot] : []),
-    CAMPUS.coord,
-    ...drivers.map((r) => r.spot),
-    ...riders.map((n) => n.spot),
-    ...myRiders.map((p) => p.spot),
-    // The drawn route too, so a road that bulges outside the pins isn't cut off
-    ...boundsOf(route ?? []),
-  ];
+  // A trip in progress takes over the map: only that trip's car, people, campus and route, so
+  // no other ride or request on the map looks like a second trip
+  const tripActive = Boolean(
+    tripRide && (role === 'driving' ? sharing === tripRide.id : liveTrip(tripRide.id)),
+  );
+  const near100m = (c: Coord) => ({
+    latitude: Math.round(c.latitude * 1000) / 1000,
+    longitude: Math.round(c.longitude * 1000) / 1000,
+  });
+  let tripPins: MapPin[] = [];
+  let tripRoute: Coord[] | undefined;
+  if (tripActive && tripRide) {
+    const [, end] = routeEnds(tripRide);
+    const done = liveTrip(tripRide.id)?.doneRiders ?? [];
+    const campusPin = pins[0];
+    if (role === 'driving') {
+      const stops = planRide(routes, tripRide, acceptedStops(tripRide)).stops;
+      const car = myPosition ?? tripRide.spot;
+      tripPins = [
+        campusPin,
+        {
+          id: tripRide.id,
+          kind: 'driver',
+          coordinate: car,
+          mine: true,
+          title: 'You (on the trip)',
+        },
+        ...stops.map((st) => ({
+          id: `rider:${st.memberId}`,
+          kind: 'rider' as const,
+          coordinate: st.spot,
+          mine: !done.includes(st.memberId),
+          title: memberName(st.memberId),
+        })),
+      ];
+      tripRoute = routes.line([
+        near100m(car),
+        ...stops.filter((st) => !done.includes(st.memberId)).map((st) => st.spot),
+        end,
+      ]);
+    } else {
+      const car = carOf(tripRide);
+      const pickup = myRequest(tripRide)?.pickup ?? { place: myStop.place, spot: myStop.spot };
+      tripPins = [
+        campusPin,
+        {
+          id: tripRide.id,
+          kind: 'driver',
+          coordinate: car,
+          mine: false,
+          title: tripRide.driver.name,
+          status: 'accepted',
+        },
+        { id: ME_PIN_ID, kind: 'me', coordinate: pickup.spot, mine: true, title: pickup.place },
+      ];
+      tripRoute = routes.line(
+        done.includes(ME) ? [near100m(car), end] : [near100m(car), pickup.spot, end],
+      );
+    }
+  }
+  const shownPins = tripActive ? tripPins : pins;
+  const shownRoute = tripActive ? tripRoute : route;
+
+  const allPoints: Coord[] = tripActive
+    ? [...shownPins.map((p) => p.coordinate), ...boundsOf(shownRoute ?? [])]
+    : [
+        mySpot,
+        ...(location.test ? [hereSpot] : []),
+        CAMPUS.coord,
+        ...drivers.map((r) => r.spot),
+        ...riders.map((n) => n.spot),
+        ...myRiders.map((p) => p.spot),
+        // The drawn route too, so a road that bulges outside the pins isn't cut off
+        ...boundsOf(route ?? []),
+      ];
 
   // What the filter button shows while closed, so it's clear what the map is filtered to
   // The time actually used: a rider without a chosen time is matched to their lift request's
@@ -464,7 +529,7 @@ export default function HomeScreen() {
   // A tapped pin: zoom in to street level and keep the pin in the middle of the map still
   // visible between the cards (instead of re-framing every pin). The area is worked out for the
   // whole map, so it fits exactly with no padding.
-  const focus = pins.find((p) => p.id === selectedId)?.coordinate ?? selectedRide?.spot;
+  const focus = shownPins.find((p) => p.id === selectedId)?.coordinate ?? selectedRide?.spot;
   const focusArea = (() => {
     if (!focus || !mapSize) return null;
     const visibleTop = top + overlayH.top;
@@ -498,10 +563,13 @@ export default function HomeScreen() {
         setMapSize((m) => (m && m.w === w && m.h === h ? m : { w, h }));
       }}>
       <RidesMap
-        pins={pins}
+        pins={shownPins}
         selectedId={rideGroupId ?? selectedId}
-        onSelect={setSelectedId}
-        route={route}
+        // During a trip, tapping the car opens the trip screen
+        onSelect={(id) =>
+          tripActive && tripRide && id === tripRide.id ? setTripOpen(true) : setSelectedId(id)
+        }
+        route={shownRoute}
         fitTo={fitTo}
         padding={mapPadding}
         // Bottom-left, beside the centred rides button and clear of the 🔔 on the right
