@@ -258,7 +258,7 @@ export function DriverTripSheet({ ride }: { ride: Ride }) {
       </View>
       {next ? (
         <Button
-          label={toCampus ? `Picked up ${name}` : `Dropped off ${name}`}
+          label={toCampus ? `${name} is in the car` : `Dropped off ${name}`}
           variant={atTarget ? 'primary' : 'secondary'}
           onPress={() => setDone(ride.id, next.memberId, true)}
         />
@@ -343,14 +343,20 @@ export function RiderTripSheet({ ride }: { ride: Ride }) {
       : `On the way to ${mine?.place ?? ride.place}`
     : here
       ? `${driver} is here`
-      : `${driver} is ${mins ? `${mins} min away` : 'on the way'}`;
+      : 'Your neighbour’s on the way';
   const sub = onBoard
     ? mins
       ? `Arriving in about ${mins} min`
       : 'Enjoy the ride'
-    : mine && toCampus
-      ? `Be at ${mine.place} by ${t(new Date(mine.at.getTime() - BE_EARLY_MIN * 60_000))}`
-      : `Meet ${driver} at ${CAMPUS.name}`;
+    : [
+        here ? '' : `${driver} is ${mins ? `${mins} min away` : 'on the way'}`,
+        mine && toCampus
+          ? `be at ${mine.place} by ${t(new Date(mine.at.getTime() - BE_EARLY_MIN * 60_000))}`
+          : `meet ${driver} at ${CAMPUS.name}`,
+      ]
+        .filter(Boolean)
+        .join(' · ')
+        .replace(/^./, (c) => c.toUpperCase());
   const stops = toCampus ? ['Pickup', CAMPUS.name] : [CAMPUS.name, 'Drop-off'];
   return (
     <View style={[styles.sheet, { backgroundColor: theme.background }]}>
@@ -391,7 +397,8 @@ export function RiderTripSheet({ ride }: { ride: Ride }) {
             {ride.driver.name}
           </ThemedText>
           <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
-            Driver{ride.driver.neighborhood ? ` · ${ride.driver.neighborhood}` : ''}
+            {ride.driver.neighborhood ? `${ride.driver.neighborhood} · ` : ''}
+            {ride.driver.ridesGiven} ride{ride.driver.ridesGiven === 1 ? '' : 's'} given
           </ThemedText>
         </View>
         <MessageButton ride={ride} who={driver} />
@@ -404,7 +411,7 @@ const styles = StyleSheet.create({
   nav: {
     width: '100%',
     maxWidth: MaxContentWidth,
-    backgroundColor: '#14201A',
+    backgroundColor: '#0F5E3C',
     borderRadius: 18,
     padding: Spacing.three,
     boxShadow: '0 6px 20px rgba(0,0,0,0.3)',
@@ -413,7 +420,7 @@ const styles = StyleSheet.create({
   navArrow: { color: '#ffffff', fontSize: 40, lineHeight: 46, width: 44, textAlign: 'center' },
   navDistance: { color: '#ffffff', fontSize: 26, lineHeight: 30, fontWeight: 800 },
   navText: { color: '#ffffff', fontSize: 17, lineHeight: 22, fontWeight: 600 },
-  navThen: { color: '#B7C6BE', fontSize: 14, lineHeight: 19, marginTop: 4 },
+  navThen: { color: '#BFE6D0', fontSize: 14, lineHeight: 19, marginTop: 4 },
   sheet: {
     width: '100%',
     maxWidth: MaxContentWidth,

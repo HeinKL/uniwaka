@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
-import { Button, Card, Field, Segmented } from '@/components/ui';
+import { Button, Card, Field, Ribbon, Segmented } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { supabaseConfigured } from '@/lib/supabase';
@@ -40,6 +40,12 @@ function Hero({ title, text }: { title: string; text: string }) {
         <ThemedText style={[styles.brand, { color: theme.primary }]}>Uniwaka</ThemedText>
         <ThemedText style={styles.headline}>{title}</ThemedText>
         <ThemedText themeColor="textSecondary">{text}</ThemedText>
+        <Ribbon
+          from="📍 Your street"
+          fromNote="neighbours nearby"
+          to="🎓 Unitec"
+          toNote="always free"
+        />
       </View>
       {!supabaseConfigured && (
         <Card style={{ borderWidth: 1, borderColor: theme.danger }}>
@@ -227,7 +233,7 @@ function PasswordSignIn() {
     <>
       <Hero
         title="Kia ora, neighbour."
-        text="Test version: sign in with a password. At launch you’ll sign in with a code sent to your Unitec email."
+        text="Share the drive to Unitec with people who live near you. Test version: sign in with a password (at launch, a code sent to your Unitec email)."
       />
       <Segmented
         options={[

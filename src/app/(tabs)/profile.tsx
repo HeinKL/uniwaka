@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
@@ -10,7 +10,9 @@ import {
   Chip,
   Field,
   Icon,
+  IconCircle,
   ProgressBar,
+  Row,
   SectionLabel,
 } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -53,33 +55,18 @@ export default function ProfileScreen() {
       {editing ? (
         <EditProfile profile={profile} email={email} onDone={() => setEditing(false)} />
       ) : (
-        <Card style={styles.profile}>
-          <Avatar name={profile.name} size={56} />
+        <View style={styles.profile}>
           <View style={{ flex: 1 }}>
-            <ThemedText type="smallBold" style={{ fontSize: 18 }}>
-              {profile.name}
-            </ThemedText>
+            <ThemedText style={styles.name}>{profile.name}</ThemedText>
             <ThemedText type="small" themeColor="textSecondary">
-              {profile.neighborhood} neighbour
-            </ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">
-              Usual trip: {profile.routeFrom} ⇄ {CAMPUS.name}
+              {profile.neighborhood} neighbour · usual spot {profile.routeFrom}
             </ThemedText>
             <ThemedText type="small" themeColor="textSecondary">
               {email}
             </ThemedText>
           </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Edit profile"
-            onPress={() => setEditing(true)}
-            hitSlop={8}
-            style={styles.editLink}>
-            <ThemedText type="smallBold" themeColor="primary">
-              Edit
-            </ThemedText>
-          </Pressable>
-        </Card>
+          <Avatar name={profile.name} size={60} />
+        </View>
       )}
 
       <SectionLabel>Your impact</SectionLabel>
@@ -105,23 +92,33 @@ export default function ProfileScreen() {
       </Card>
 
       <SectionLabel>Community guidelines</SectionLabel>
-      <Card style={{ gap: Spacing.three }}>
-        {GUIDELINES.map((g) => (
-          <View key={g.title} style={styles.guideline}>
-            <View style={[styles.guideIcon, { backgroundColor: theme.primarySoft }]}>
-              <Icon name={g.icon} color="primary" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <ThemedText type="smallBold">{g.title}</ThemedText>
-              <ThemedText type="small" themeColor="textSecondary">
-                {g.body}
-              </ThemedText>
-            </View>
-          </View>
+      <View>
+        {GUIDELINES.map((g, i) => (
+          <Row
+            key={g.title}
+            first={i === 0}
+            left={
+              <View style={[styles.guideIcon, { backgroundColor: theme.primarySoft }]}>
+                <Icon name={g.icon} color="primary" />
+              </View>
+            }
+            title={g.title}
+            subtitle={g.body}
+          />
         ))}
-      </Card>
+      </View>
 
       <SectionLabel>Account</SectionLabel>
+      {editing ? null : (
+        <Row
+          first
+          left={<IconCircle icon="✏️" />}
+          title="Edit profile"
+          subtitle="Name, neighbourhood and usual spot"
+          right={<ThemedText themeColor="textSecondary">›</ThemedText>}
+          onPress={() => setEditing(true)}
+        />
+      )}
       <ThemedText type="small" themeColor="textSecondary">
         Your profile, trips and seat requests are saved securely in the Uniwaka database. Other
         members see your name and the spots you choose. Only a driver who accepts you gets your
@@ -234,8 +231,9 @@ function EditProfile({
 }
 
 function Stat({ value, label }: { value: number; label: string }) {
+  const theme = useTheme();
   return (
-    <Card style={styles.stat}>
+    <Card style={[styles.stat, { backgroundColor: theme.primarySoft }]}>
       <ThemedText style={styles.statValue}>{value}</ThemedText>
       <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'center' }}>
         {label}
@@ -250,6 +248,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Spacing.three,
   },
+  name: { fontSize: 28, lineHeight: 32, fontWeight: 800 },
   editLink: {
     alignSelf: 'flex-start',
   },

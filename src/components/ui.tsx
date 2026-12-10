@@ -46,14 +46,19 @@ type ButtonProps = {
 
 export function Button({ label, onPress, variant = 'primary', disabled }: ButtonProps) {
   const theme = useTheme();
+  // Uniwaka's look: green pill for the one main action, mint for the rest
   const bg =
     variant === 'primary'
       ? theme.primary
       : variant === 'danger'
         ? 'transparent'
-        : theme.backgroundSelected;
+        : theme.primarySoft;
   const fg =
-    variant === 'primary' ? theme.primaryText : variant === 'danger' ? theme.danger : theme.text;
+    variant === 'primary'
+      ? theme.primaryText
+      : variant === 'danger'
+        ? theme.danger
+        : theme.primary;
 
   return (
     <Pressable
@@ -126,8 +131,8 @@ export function Field({ label, ...props }: TextInputProps & { label: string }) {
           styles.input,
           {
             color: theme.text,
-            backgroundColor: theme.backgroundElement,
-            borderColor: theme.border,
+            backgroundColor: theme.primarySoft,
+            borderColor: theme.primarySoft,
           },
           props.multiline && { minHeight: 88, textAlignVertical: 'top' },
           props.style,
@@ -189,6 +194,155 @@ export function Badge({ count, style }: { count: number; style?: StyleProp<ViewS
   );
 }
 
+/**
+ * Uniwaka's route ribbon: every trip is a spot and Unitec joined by a green line. `from` is on
+ * the left (your spot when going to Unitec, Unitec when going home).
+ */
+export function Ribbon({
+  from,
+  fromNote,
+  to,
+  toNote,
+  onPress,
+  onFlip,
+}: {
+  from: string;
+  fromNote?: string;
+  to: string;
+  toNote?: string;
+  onPress?: () => void;
+  /** Shows ⇄ to swap direction */
+  onFlip?: () => void;
+}) {
+  const theme = useTheme();
+  const end = (title: string, note: string | undefined, right: boolean) => (
+    <View style={[styles.ribbonEnd, right && { alignItems: 'flex-end' }]}>
+      <ThemedText type="smallBold" numberOfLines={1}>
+        {title}
+      </ThemedText>
+      {note ? (
+        <ThemedText type="small" themeColor="textSecondary" numberOfLines={1} style={styles.note}>
+          {note}
+        </ThemedText>
+      ) : null}
+    </View>
+  );
+  return (
+    <View style={[styles.ribbon, { backgroundColor: theme.primarySoft }]}>
+      <Pressable
+        accessibilityRole={onPress ? 'button' : undefined}
+        accessibilityLabel={`${from} to ${to}${onPress ? '. Change' : ''}`}
+        disabled={!onPress}
+        onPress={onPress}
+        style={({ pressed }) => [styles.ribbonMain, pressed && { opacity: 0.7 }]}>
+        {end(from, fromNote, false)}
+        <View style={[styles.ribbonLine, { backgroundColor: theme.primary }]}>
+          <View style={[styles.ribbonDot, { backgroundColor: theme.primary }]} />
+        </View>
+        {end(to, toNote, true)}
+      </Pressable>
+      {onFlip ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Swap direction"
+          onPress={onFlip}
+          hitSlop={6}
+          style={({ pressed }) => [
+            styles.flip,
+            { backgroundColor: theme.background, opacity: pressed ? 0.7 : 1 },
+          ]}>
+          <ThemedText type="smallBold">⇄</ThemedText>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+/** An emoji in a mint circle, the left side of a list row. */
+export function IconCircle({ icon, size = 36 }: { icon: string; size?: number }) {
+  const theme = useTheme();
+  return (
+    <View
+      style={[
+        styles.avatar,
+        { width: size, height: size, borderRadius: size / 2, backgroundColor: theme.primarySoft },
+      ]}>
+      <ThemedText style={{ fontSize: size * 0.45, lineHeight: size * 0.6 }}>{icon}</ThemedText>
+    </View>
+  );
+}
+
+/**
+ * A list row: something on the left (avatar or icon), a title and line under it, and something
+ * on the right. Rows are separated by a thin line; pass `first` to the top one.
+ */
+export function Row({
+  left,
+  title,
+  subtitle,
+  right,
+  onPress,
+  first,
+}: {
+  left?: ReactNode;
+  title: string;
+  subtitle?: string;
+  right?: ReactNode;
+  onPress?: () => void;
+  first?: boolean;
+}) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      accessibilityRole={onPress ? 'button' : undefined}
+      disabled={!onPress}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.row,
+        !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.border },
+        pressed && { opacity: 0.6 },
+      ]}>
+      {left}
+      <View style={{ flex: 1 }}>
+        <ThemedText type="smallBold" numberOfLines={2}>
+          {title}
+        </ThemedText>
+        {subtitle ? (
+          <ThemedText type="small" themeColor="textSecondary" numberOfLines={2}>
+            {subtitle}
+          </ThemedText>
+        ) : null}
+      </View>
+      {right}
+    </Pressable>
+  );
+}
+
+/** Free seats as dots: ● taken, ○ free. */
+export function SeatDots({ taken, total }: { taken: number; total: number }) {
+  const theme = useTheme();
+  return (
+    <ThemedText
+      accessibilityLabel={`${total - taken} of ${total} seats free`}
+      style={{ color: theme.primary, letterSpacing: 2, fontSize: 12 }}>
+      {'●'.repeat(Math.min(taken, total))}
+      {'○'.repeat(Math.max(0, total - taken))}
+    </ThemedText>
+  );
+}
+
+/** A small rounded label, e.g. "Free" or a status. Defaults to Uniwaka mint and green. */
+export function Tag({ label, bg, fg }: { label: string; bg?: string; fg?: string }) {
+  const theme = useTheme();
+  return (
+    <View style={[styles.tag, { backgroundColor: bg ?? theme.primarySoft }]}>
+      <ThemedText type="small" style={{ color: fg ?? theme.primary, fontWeight: 800 }}>
+        {label}
+      </ThemedText>
+    </View>
+  );
+}
+
 /** A two-way switch, e.g. Rider | Driver or To | From Unitec. */
 export function Segmented<T extends string>({
   options,
@@ -239,6 +393,22 @@ export function Segmented<T extends string>({
 }
 
 const styles = StyleSheet.create({
+  ribbon: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+    borderRadius: 18,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+  },
+  ribbonMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  ribbonEnd: { maxWidth: '42%' },
+  ribbonLine: { flex: 1, minWidth: 18, height: 4, borderRadius: 2 },
+  ribbonDot: { position: 'absolute', right: -3, top: -3, width: 10, height: 10, borderRadius: 5 },
+  note: { fontSize: 12, lineHeight: 16 },
+  flip: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
+  tag: { borderRadius: 999, paddingHorizontal: 9, paddingVertical: 2 },
   segmented: {
     flexDirection: 'row',
     borderRadius: 999,
@@ -281,13 +451,13 @@ const styles = StyleSheet.create({
   },
   button: {
     minHeight: 50,
-    borderRadius: 14,
+    borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: Spacing.four,
   },
   buttonLabel: {
-    fontWeight: 700,
+    fontWeight: 800,
   },
   chip: {
     paddingHorizontal: 12,
@@ -303,7 +473,7 @@ const styles = StyleSheet.create({
   },
   input: {
     borderWidth: 1,
-    borderRadius: 12,
+    borderRadius: 16,
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 16,
@@ -323,8 +493,6 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   sectionLabel: {
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
     marginTop: Spacing.two,
   },
 });

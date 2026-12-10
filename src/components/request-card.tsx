@@ -83,7 +83,7 @@ export function RequestCard({ ride, withRide, compact, showExpired, only }: Prop
         <View style={styles.who}>
           <Avatar name={memberName(q.memberId)} size={40} />
           <View style={styles.lines}>
-            <ThemedText type="smallBold">{first} wants a seat</ThemedText>
+            <ThemedText type="smallBold">{first} asks for a seat</ThemedText>
             {p.stop ? (
               <>
                 <ThemedText type="small">
@@ -130,7 +130,7 @@ export function RequestCard({ ride, withRide, compact, showExpired, only }: Prop
           <View style={styles.actions}>
             <View style={{ flex: 1 }}>
               <Button
-                label={left > 0 ? (late ? 'Accept anyway' : 'Accept') : 'Ride is full'}
+                label={left > 0 ? (late ? 'Yes, anyway' : `Yes, pick up ${first}`) : 'No seats left'}
                 disabled={left <= 0}
                 onPress={() => acceptWithUndo(ride.id, [q.memberId])}
               />

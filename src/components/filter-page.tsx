@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SpotPicker, type SpotValue } from '@/components/spot-picker';
 import { ThemedText } from '@/components/themed-text';
-import { Button, Chip, Segmented } from '@/components/ui';
+import { Button, Chip, Ribbon } from '@/components/ui';
 import { WhenPicker } from '@/components/when-picker';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { CAMPUS } from '@/data/campus';
@@ -105,6 +105,8 @@ export function FilterPage({
   const [pickingSpot, setPickingSpot] = useState(false);
   const { direction, at } = draft;
   const riding = role === 'riding';
+  // A driver's posted ride fixes their start, so only riders (or drivers without a ride) pick a spot
+  const spotEditable = riding || !hasRide(draft);
   const toCampus = direction === 'toCampus';
 
   const today = startOfDay(now);
@@ -151,7 +153,7 @@ export function FilterPage({
               ‹ Back
             </ThemedText>
           </Pressable>
-          <ThemedText style={styles.title}>Search</ThemedText>
+          <ThemedText style={styles.title}>When are you going?</ThemedText>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Reset spot and time"
@@ -165,42 +167,35 @@ export function FilterPage({
         </View>
 
         <ScrollView contentContainerStyle={styles.body}>
+          {/* The trip as a ribbon: Unitec is always one end, so only the spot and time are asked */}
           <View style={styles.section}>
-            <ThemedText type="smallBold">Direction</ThemedText>
-            <Segmented
-              options={[
-                { value: 'toCampus', label: `To ${CAMPUS.name}` },
-                { value: 'fromCampus', label: `From ${CAMPUS.name}` },
-              ]}
-              value={direction}
-              onChange={(d) => setDraft(withDirection(draft, d))}
+            <Ribbon
+              from={toCampus ? `📍 ${placeOf(draft)}` : `🎓 ${CAMPUS.name}`}
+              fromNote={
+                toCampus ? (spotEditable ? 'tap to change' : 'your ride’s start') : 'Mt Albert'
+              }
+              to={toCampus ? `🎓 ${CAMPUS.name}` : `📍 ${placeOf(draft)}`}
+              toNote={toCampus ? 'Mt Albert' : spotEditable ? 'tap to change' : 'your ride’s end'}
+              onPress={spotEditable ? () => setPickingSpot(true) : undefined}
             />
-          </View>
-
-          {riding || !hasRide(draft) ? (
-            <View style={styles.section}>
-              <ThemedText type="smallBold">{spotLabel}</ThemedText>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`${spotLabel}: ${placeOf(draft)}. Change`}
-                onPress={() => setPickingSpot(true)}
-                style={({ pressed }) => [
-                  styles.row,
-                  { backgroundColor: theme.backgroundElement, opacity: pressed ? 0.7 : 1 },
-                ]}>
-                <ThemedText>📍</ThemedText>
-                <ThemedText numberOfLines={1} style={{ flex: 1 }}>
-                  {placeOf(draft)}
-                </ThemedText>
-                <ThemedText themeColor="textSecondary">›</ThemedText>
-              </Pressable>
-              {draft.spot ? null : (
-                <ThemedText type="small" themeColor="textSecondary">
-                  Your location, or your usual spot when it’s off.
-                </ThemedText>
-              )}
+            <View style={styles.chips}>
+              <Chip
+                label={`To ${CAMPUS.name}`}
+                selected={toCampus}
+                onPress={() => setDraft(withDirection(draft, 'toCampus'))}
+              />
+              <Chip
+                label={`Home from ${CAMPUS.name}`}
+                selected={!toCampus}
+                onPress={() => setDraft(withDirection(draft, 'fromCampus'))}
+              />
             </View>
-          ) : null}
+            {spotEditable && !draft.spot ? (
+              <ThemedText type="small" themeColor="textSecondary">
+                {spotLabel}: your location, or your usual spot when it’s off.
+              </ThemedText>
+            ) : null}
+          </View>
 
           <View style={styles.section}>
             <ThemedText type="smallBold">{timeLabel}</ThemedText>

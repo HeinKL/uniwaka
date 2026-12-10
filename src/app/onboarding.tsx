@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
-import { Button, Chip, Field, SectionLabel } from '@/components/ui';
+import { Button, Chip, Field, Ribbon, SectionLabel } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { CAMPUS } from '@/data/campus';
 import { NEIGHBORHOODS, POPULAR_PLACES } from '@/data/places';
@@ -47,10 +47,10 @@ export default function OnboardingScreen() {
     <Screen withTabBar={false} safeTop>
       <View style={styles.hero}>
         <ThemedText style={[styles.brand, { color: theme.primary }]}>Uniwaka</ThemedText>
-        <ThemedText style={styles.headline}>Free rides to and from Unitec.</ThemedText>
+        <ThemedText style={styles.headline}>Welcome, neighbour.</ThemedText>
         <ThemedText themeColor="textSecondary">
-          Non-profit and volunteer-run. Share a ride with students and staff heading the same way.
-          Tell us where you usually travel from and we’ll highlight rides from there.
+          Free, non-profit and run by the Unitec community. Tell us your name and where you usually
+          get picked up, and we’ll show you neighbours driving your way.
         </ThemedText>
       </View>
 
@@ -76,8 +76,14 @@ export default function OnboardingScreen() {
         placeholder="e.g. Grey Lynn shops"
       />
       <Suggestions onPick={setRouteFrom} current={routeFrom} />
+      <Ribbon
+        from={`📍 ${routeFrom.trim() || 'Your spot'}`}
+        fromNote="your usual spot"
+        to={`🎓 ${CAMPUS.name}`}
+        toNote="Mt Albert"
+      />
       <ThemedText type="small" themeColor="textSecondary">
-        {routeFrom.trim() || 'Your spot'} ⇄ {CAMPUS.fullName}
+        Neighbours driving past will see this spot. Your door is fine.
       </ThemedText>
 
       <View style={styles.actions}>

@@ -131,7 +131,12 @@ export function RideCard({ ride }: { ride: Ride }) {
   return (
     <Link href={{ pathname: '/ride/[id]', params: { id: ride.id } }} asChild>
       <Pressable style={({ pressed }) => pressed && { opacity: 0.8 }}>
-        <Card style={look?.card}>
+        <Card
+          style={[
+            // White with a thin edge, like the rest of the redesign; status colours override it
+            { backgroundColor: theme.background, borderWidth: 1, borderColor: theme.border },
+            look?.card,
+          ]}>
           <View style={styles.topRow}>
             <ThemedText type="smallBold">
               {formatDay(ride.departAt)} · {formatTripTime(ride)}

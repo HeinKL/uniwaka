@@ -295,7 +295,7 @@ function NotificationsPanel({
                 ) : null}
 
                 {chats.length ? (
-                  <Section title="💬 New messages">
+                  <Section title="Messages">
                     <Card style={styles.rows}>
                       {chats.map((r, i) => {
                         const msgs = messagesFor(r.id);
@@ -327,8 +327,8 @@ function NotificationsPanel({
 
                 {toAnswer.length ? (
                   <Section
-                    title="🚗 Asking to ride with you"
-                    hint="Accept, or tap “Not this time”. You can undo an accept for a few seconds.">
+                    title="Asking to ride with you"
+                    hint="Say yes, or “Not this time”. You can undo a yes for a few seconds.">
                     {toAnswer.map((r) => (
                       <RequestCard key={r.id} ride={r} withRide />
                     ))}
@@ -336,7 +336,7 @@ function NotificationsPanel({
                 ) : null}
 
                 {mySeats.length ? (
-                  <Section title="🙋 Your seat requests">
+                  <Section title="Your seats">
                     <Card style={styles.rows}>
                       {mySeats.map((r, i) => {
                         const n = seatLine(r);

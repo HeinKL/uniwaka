@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState, type ComponentProps } from 'react';
+import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ChatButton } from '@/components/chat';
@@ -7,12 +7,12 @@ import { PickupAddress } from '@/components/pickup-address';
 import { tripDue } from '@/components/trip-view';
 import { ReportSheet, type ReportPerson } from '@/components/report-sheet';
 import { RequestCard } from '@/components/request-card';
-import { riderLook, RouteLine } from '@/components/ride-card';
+import { riderLook } from '@/components/ride-card';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
-import { Avatar, Button, Card, Icon, SectionLabel } from '@/components/ui';
+import { Avatar, Button, Card, Icon, Ribbon, SectionLabel, Tag } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
-import { CAMPUS, DIRECTION_LABEL, meetingPoint, routeOf } from '@/data/campus';
+import { CAMPUS, meetingPoint } from '@/data/campus';
 import { CO2_KG_PER_KM } from '@/data/places';
 import { useTheme } from '@/hooks/use-theme';
 import { useLive } from '@/store/live';
@@ -94,45 +94,40 @@ export default function RideDetailScreen() {
 
   return (
     <Screen withTabBar={false}>
-      <Card>
+      <View style={styles.header}>
         <ThemedText style={styles.when}>
           {formatDay(ride.departAt)} · {formatTripTime(ride)}
         </ThemedText>
         {look ? (
-          <View style={[styles.statusBadge, { backgroundColor: look.badge.bg }]}>
-            <ThemedText type="small" style={{ color: look.badge.fg, fontWeight: 700 }}>
-              {status === 'closed' && !req ? 'Requests closed' : look.label}
-            </ThemedText>
-          </View>
+          <Tag
+            label={status === 'closed' && !req ? 'Asks closed' : look.label}
+            bg={look.badge.bg}
+            fg={look.badge.fg}
+          />
         ) : null}
-        <RouteLine {...routeOf(ride)} color={look ? look.accent : theme.primary} />
-        <View style={styles.metaRow}>
-          <Meta
-            icon={{ ios: 'graduationcap.fill', android: 'school', web: 'school' }}
-            text={DIRECTION_LABEL[ride.direction]}
-          />
-          {!past && !ride.cancelled ? (
-            <Meta
-              icon={{ ios: 'clock.fill', android: 'schedule', web: 'schedule' }}
-              text={`New requests close ${t(requestCutoff(ride, plan))}`}
-            />
-          ) : null}
-          <Meta
-            icon={{ ios: 'person.2.fill', android: 'group', web: 'group' }}
-            text={`${left} of ${ride.seatsTotal} seats free`}
-          />
-          {ride.repeatWeekly ? (
-            <Meta
-              icon={{ ios: 'repeat', android: 'repeat', web: 'repeat' }}
-              text="Repeats weekly"
-            />
-          ) : null}
-          <Meta
-            icon={{ ios: 'leaf.fill', android: 'eco', web: 'eco' }}
-            text={`Saves ~${(ride.distanceKm * CO2_KG_PER_KM).toFixed(1)} kg CO₂ per rider`}
-          />
+        <Ribbon
+          from={toCampus ? `📍 ${ride.place}` : `🎓 ${CAMPUS.name}`}
+          fromNote={toCampus ? (mine ? 'you start' : `${driverFirst} starts`) : 'Mt Albert'}
+          to={toCampus ? `🎓 ${CAMPUS.name}` : `📍 ${ride.place}`}
+          toNote={toCampus ? 'Mt Albert' : mine ? 'you finish' : `${driverFirst} finishes`}
+        />
+        <ThemedText type="small" themeColor="textSecondary">
+          {[
+            `${left} of ${ride.seatsTotal} seats free`,
+            !past && !ride.cancelled ? `asks close ${t(requestCutoff(ride, plan))}` : '',
+            ride.repeatWeekly ? 'repeats weekly' : '',
+            'free',
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </ThemedText>
+        <View style={[styles.co2, { backgroundColor: theme.primarySoft }]}>
+          <ThemedText type="small">
+            🌱 Sharing this trip saves about {(ride.distanceKm * CO2_KG_PER_KM).toFixed(1)} kg of
+            CO₂ per rider.
+          </ThemedText>
         </View>
-      </Card>
+      </View>
 
       {!mine && (
         <>
@@ -417,18 +412,9 @@ function Timeline({
   );
 }
 
-function Meta({ icon, text }: { icon: ComponentProps<typeof Icon>['name']; text: string }) {
-  return (
-    <View style={styles.meta}>
-      <Icon name={icon} size={14} />
-      <ThemedText type="small" themeColor="textSecondary">
-        {text}
-      </ThemedText>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
+  header: { gap: Spacing.two },
+  co2: { borderRadius: 14, paddingHorizontal: 12, paddingVertical: 9 },
   when: {
     fontSize: 22,
     lineHeight: 28,
