@@ -71,7 +71,7 @@ Rides and lift requests (`needs`) share `Trip`: a `direction` (`toCampus` / `fro
 - `saveProfile()` upserts the row, so it serves both onboarding and the Profile page's inline **Edit** form (name, neighbourhood, usual pickup spot; email is the sign-in and isn't editable). The edit form is part of the Profile screen, not a separate route.
 
 **[src/store/rides.tsx](src/store/rides.tsx)** (`useRides`)
-- Rides and needs live in Supabase. Schema: [supabase/migrations/](supabase/migrations/) `0001` profiles, `0002` trips and seat requests, `0003` pickup spots and timing safeguards, `0004` the lenient `request_seat` backstop, `0005` cancelled rides, `0006` the Unitec-email signup hook, `0007` admins, bans, reports and the audit log, `0008` ride chat. Apply a new one with `npm run sql -- supabase/migrations/<file>`.
+- Rides and needs live in Supabase. Schema: [supabase/migrations/](supabase/migrations/) `0001` profiles, `0002` trips and seat requests, `0003` pickup spots and timing safeguards, `0004` the lenient `request_seat` backstop, `0005` cancelled rides, `0006` the Unitec-email signup hook, `0007` admins, bans, reports and the audit log, `0008` ride chat, `0009` live trips. Apply a new one with `npm run sql -- supabase/migrations/<file>`.
   - `trips` holds both kinds: `kind = 'offer'` is a ride and `kind = 'request'` is a need. A request becomes `status = 'matched'` once a driver offers a lift.
   - `seat_requests` links riders to offers.
 - Loading: one embedded query fetches trips from the last 30 days and upcoming, with the owner's and riders' `profiles`. A Realtime subscription on both tables triggers a debounced refetch.
@@ -94,6 +94,15 @@ Rides and lift requests (`needs`) share `Trip`: a `direction` (`toCampus` / `fro
 - One conversation per ride: the driver plus every **accepted** rider. Pending riders and everyone else can't read or write it. `canChat(ride)` in the app and `in_ride_chat()` in the database ([0008_chat.sql](supabase/migrations/0008_chat.sql)) apply the same rule; RLS also filters Realtime.
 - `messages` has no update or delete policy (a record for reports); `block_banned()` covers inserts. `chat_reads` stores when each member last read each chat (the newest message's server time, so phone clocks don't matter), which drives the unread counts.
 - The chat is a bottom-sheet `Modal`, not a route (screen budget). `ChatButton` ("💬 Message …" with an unread badge) shows on ride detail and on Home's selected-ride card once accepted; the 🔔 panel opens chats with new messages.
+
+### Live trips
+
+[src/store/live.tsx](src/store/live.tsx) (`useLive`, `LiveProvider` inside `ChatProvider`) and [src/components/trip-view.tsx](src/components/trip-view.tsx) (`DriverTrip`, `RiderTrip`, `tripDue`).
+- A trip is due from 30 min before the driver must leave until an hour after arriving (`tripDue`). Then Home's main button becomes **▶ Start trip** (Driver view) and ride detail shows it too; riders get **🚗 Follow …** once the driver is sharing.
+- Opening `DriverTrip` starts sharing: `watchPositionAsync` (foreground only: positions stop while the app is closed, there's no background location) upserts the one `trip_live` row for the ride at most every 8 s, with `done_riders` ("✓ … is in the car" / "Dropped off"). Minimising keeps sharing while the app is open; **End trip** deletes the row. The view keeps the screen awake (`expo-keep-awake`).
+- [0009_live_trips.sql](supabase/migrations/0009_live_trips.sql): the driver can write only while `can_share_trip()` (their offer, not cancelled, within 3 h of the time at Unitec); the driver and accepted riders read it (`in_ride_chat()`); Realtime streams it. A position older than 2 min (`STALE_MS`) shows as "Last seen … ago".
+- Turn-by-turn steps come from OSRM `route` with `steps=true` (`fetchDirections()` in routing.ts, not cached, refetched after moving ~200 m, a new target, or a minute). No voice or rerouting: the **Directions** button hands off to Google / Apple Maps.
+- Both views are full-screen `Modal`s (no new route). `test_accounts.sql` adds a ride arriving 45 min after each seed run so Test Driver / Test Rider can try it.
 
 ### Pickup timing and driver safeguards
 

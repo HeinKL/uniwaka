@@ -160,3 +160,110 @@ export function subscribeRoutes(listener: () => void) {
 }
 
 export const getRoutes = () => snapshot;
+
+export type DirectionStep = {
+  /** "Turn left onto New North Road" */
+  text: string;
+  /** Arrow for the turn: ↑ ↰ ↱ ⤺ ⟲ … */
+  icon: string;
+  /** Metres until the next step */
+  metres: number;
+};
+
+export type Directions = {
+  /** Driving minutes (no traffic; callers add the rush-hour factor if they want) */
+  min: number;
+  km: number;
+  /** The road path, for the map */
+  line: Coord[];
+  steps: DirectionStep[];
+};
+
+type OsrmStep = {
+  distance: number;
+  name: string;
+  maneuver: { type: string; modifier?: string; exit?: number };
+};
+
+const ARROWS: Record<string, string> = {
+  left: '↰',
+  'slight left': '↖',
+  'sharp left': '↰',
+  right: '↱',
+  'slight right': '↗',
+  'sharp right': '↱',
+  straight: '↑',
+  uturn: '⤺',
+};
+
+function stepText({ name, maneuver: m }: OsrmStep) {
+  const road = name ? ` onto ${name}` : '';
+  const dir = m.modifier && m.modifier !== 'straight' ? m.modifier : '';
+  switch (m.type) {
+    case 'depart':
+      return name ? `Head off on ${name}` : 'Head off';
+    case 'arrive':
+      return 'Arrive';
+    case 'turn':
+    case 'end of road':
+      return dir ? `Turn ${dir}${road}` : `Continue${road}`;
+    case 'roundabout':
+    case 'rotary':
+    case 'exit roundabout':
+    case 'roundabout turn':
+      return m.exit
+        ? `At the roundabout, take exit ${m.exit}${road}`
+        : `At the roundabout, go${road}`;
+    case 'fork':
+      return dir ? `Keep ${dir}${road}` : `Keep going${road}`;
+    case 'merge':
+      return `Merge${road}`;
+    case 'on ramp':
+      return `Take the ramp${road}`;
+    case 'off ramp':
+      return `Take the exit${road}`;
+    default:
+      return `Continue${road}`;
+  }
+}
+
+/**
+ * Turn-by-turn directions from a moving car to its next stop, for the live trip view.
+ * Not cached (the start keeps moving): the caller asks again only after moving a few hundred
+ * metres or reaching a stop. Shares the public server's request spacing with the lookups above.
+ */
+export async function fetchDirections(from: Coord, to: Coord): Promise<Directions> {
+  const wait = lastRequest + MIN_GAP_MS - Date.now();
+  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+  lastRequest = Date.now();
+  const path = `${from.longitude},${from.latitude};${to.longitude},${to.latitude}`;
+  const res = await fetch(
+    `${OSRM}/route/v1/driving/${path}?overview=full&geometries=geojson&steps=true`,
+  );
+  if (!res.ok) throw new Error(`OSRM route ${res.status}`);
+  const json = (await res.json()) as {
+    code: string;
+    routes?: {
+      duration: number;
+      distance: number;
+      geometry: { coordinates: [number, number][] };
+      legs: { steps: OsrmStep[] }[];
+    }[];
+  };
+  const r = json.routes?.[0];
+  if (json.code !== 'Ok' || !r) throw new Error(`OSRM route ${json.code}`);
+  return {
+    min: r.duration / 60,
+    km: r.distance / 1000,
+    line: r.geometry.coordinates.map(([longitude, latitude]) => ({ latitude, longitude })),
+    steps: r.legs
+      .flatMap((l) => l.steps)
+      .filter((s) => s.maneuver.type !== 'depart' || s.distance > 0)
+      .map((s) => ({
+        text: stepText(s),
+        icon:
+          s.maneuver.type === 'arrive' ? '🏁' : (ARROWS[s.maneuver.modifier ?? 'straight'] ?? '↑'),
+        metres: s.distance,
+      })),
+  };
+}

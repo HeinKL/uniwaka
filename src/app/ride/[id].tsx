@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ChatButton } from '@/components/chat';
 import { PickupAddress } from '@/components/pickup-address';
+import { DriverTrip, RiderTrip, tripDue } from '@/components/trip-view';
 import { ReportSheet, type ReportPerson } from '@/components/report-sheet';
 import { RequestCard } from '@/components/request-card';
 import { riderLook, RouteLine } from '@/components/ride-card';
@@ -14,6 +15,7 @@ import { Spacing } from '@/constants/theme';
 import { CAMPUS, DIRECTION_LABEL, meetingPoint, routeOf } from '@/data/campus';
 import { CO2_KG_PER_KM } from '@/data/places';
 import { useTheme } from '@/hooks/use-theme';
+import { useLive } from '@/store/live';
 import { isMyRide, isPast, ME, myRequest, riderStatus, seatsLeft, useRides } from '@/store/rides';
 import { formatDay, formatTime, formatTripTime } from '@/utils/format';
 import {
@@ -45,6 +47,8 @@ export default function RideDetailScreen() {
   } = useRides();
   const ride = getRide(id);
   const [reporting, setReporting] = useState(false);
+  const [tripOpen, setTripOpen] = useState(false);
+  const { sharing, liveTrip } = useLive();
 
   if (!ride) {
     return (
@@ -217,6 +221,19 @@ export default function RideDetailScreen() {
       <View style={styles.actions}>
         {/* Matched driver and riders can talk here (shows only once someone is accepted) */}
         <ChatButton ride={ride} />
+        {/* The trip itself: the driver starts it; an accepted rider follows the car */}
+        {!ride.cancelled && mine && (sharing === ride.id || tripDue(routes, ride, now)) ? (
+          <Button
+            label={sharing === ride.id ? '🧭 Open trip' : '▶ Start trip'}
+            onPress={() => setTripOpen(true)}
+          />
+        ) : null}
+        {!ride.cancelled &&
+        !mine &&
+        req?.status === 'accepted' &&
+        (liveTrip(ride.id) || tripDue(routes, ride, now)) ? (
+          <Button label={`🚗 Follow ${driverFirst}`} onPress={() => setTripOpen(true)} />
+        ) : null}
         {ride.cancelled ? (
           <>
             <ThemedText type="smallBold" themeColor="danger" style={styles.center}>
@@ -330,6 +347,13 @@ export default function RideDetailScreen() {
             Report a problem
           </ThemedText>
         </Pressable>
+      ) : null}
+      {tripOpen ? (
+        mine ? (
+          <DriverTrip ride={ride} onClose={() => setTripOpen(false)} />
+        ) : (
+          <RiderTrip ride={ride} onClose={() => setTripOpen(false)} />
+        )
       ) : null}
       {reporting ? (
         <ReportSheet tripId={ride.id} people={reportPeople} onClose={() => setReporting(false)} />

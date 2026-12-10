@@ -7,6 +7,7 @@ import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import { useTheme } from '@/hooks/use-theme';
 import { AuthProvider, useAuth } from '@/store/auth';
 import { ChatProvider } from '@/store/chat';
+import { LiveProvider } from '@/store/live';
 import { RidesProvider } from '@/store/rides';
 
 SplashScreen.preventAutoHideAsync();
@@ -52,7 +53,9 @@ export default function RootLayout() {
         <AuthProvider>
           <RidesProvider>
             <ChatProvider>
-              <RootStack />
+              <LiveProvider>
+                <RootStack />
+              </LiveProvider>
             </ChatProvider>
           </RidesProvider>
         </AuthProvider>

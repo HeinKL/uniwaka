@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChatButton } from '@/components/chat';
 import { PickupAddress } from '@/components/pickup-address';
 import { RequestCard } from '@/components/request-card';
+import { DriverTrip, RiderTrip, tripDue } from '@/components/trip-view';
 import { RideCard, riderLook } from '@/components/ride-card';
 import { ModeSwitch } from '@/components/mode-switch';
 import { BELL_SIZE, NotificationsBell, useHideBell } from '@/components/notifications';
@@ -42,6 +43,7 @@ import {
   seatsLeft,
   useRides,
 } from '@/store/rides';
+import { isFresh, useLive } from '@/store/live';
 import { useMode, type Mode } from '@/store/mode';
 import { formatDay, formatTime, formatTripTime } from '@/utils/format';
 import {
@@ -105,6 +107,9 @@ export default function HomeScreen() {
   });
   const [filterOpen, setFilterOpen] = useState(false);
   const [sheet, setSheet] = useState<'rides' | null>(null);
+  // The live trip view (driver's trip, or a rider following their driver)
+  const [tripOpen, setTripOpen] = useState(false);
+  const { sharing, liveTrip } = useLive();
 
   // Home places its own 🔔 in the bottom row (lined up with the main button), so the floating one
   // used on other tabs is hidden here
@@ -239,6 +244,17 @@ export default function HomeScreen() {
     drivers,
     riders,
   } = matchFor(filters[role]);
+
+  // A trip happening now, whatever the filters: driving, the ride I'm sharing or one due to
+  // start; riding, an accepted ride whose driver is sharing their position
+  const tripRide =
+    role === 'driving'
+      ? (rides.find((r) => r.id === sharing) ??
+        rides.find((r) => isMyRide(r) && tripDue(routes, r, now)))
+      : rides.find(
+          (r) =>
+            !isMyRide(r) && myRequest(r)?.status === 'accepted' && isFresh(liveTrip(r.id), now),
+        );
 
   // Riding: drivers leaving from the same spot share one pin with a count (otherwise one would
   // hide under the other); tapping it lists them
@@ -634,7 +650,20 @@ export default function HomeScreen() {
             {/* Balances the bell on the right, so the main button sits in the middle */}
             <View style={styles.bellSpace} />
             <View style={styles.bottomCenter}>
-              {role === 'riding' ? (
+              {tripRide ? (
+                // A trip happening now takes over the main button, in either view
+                <Pill
+                  label={
+                    role === 'driving'
+                      ? sharing === tripRide.id
+                        ? '🧭 Trip in progress'
+                        : '▶ Start trip'
+                      : `🚗 ${tripRide.driver.name.split(' ')[0]} is on the way`
+                  }
+                  strong
+                  onPress={() => setTripOpen(true)}
+                />
+              ) : role === 'riding' ? (
                 <Pill
                   label={
                     drivers.length
@@ -671,6 +700,14 @@ export default function HomeScreen() {
           </View>
         )}
       </View>
+
+      {tripOpen && tripRide ? (
+        role === 'driving' ? (
+          <DriverTrip ride={tripRide} onClose={() => setTripOpen(false)} />
+        ) : (
+          <RiderTrip ride={tripRide} onClose={() => setTripOpen(false)} />
+        )
+      ) : null}
     </View>
   );
 }
