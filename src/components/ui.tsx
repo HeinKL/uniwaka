@@ -54,11 +54,7 @@ export function Button({ label, onPress, variant = 'primary', disabled }: Button
         ? 'transparent'
         : theme.primarySoft;
   const fg =
-    variant === 'primary'
-      ? theme.primaryText
-      : variant === 'danger'
-        ? theme.danger
-        : theme.primary;
+    variant === 'primary' ? theme.primaryText : variant === 'danger' ? theme.danger : theme.primary;
 
   return (
     <Pressable
@@ -217,7 +213,7 @@ export function Ribbon({
   const theme = useTheme();
   const end = (title: string, note: string | undefined, right: boolean) => (
     <View style={[styles.ribbonEnd, right && { alignItems: 'flex-end' }]}>
-      <ThemedText type="smallBold" numberOfLines={1}>
+      <ThemedText type="smallBold" numberOfLines={2} style={right && { textAlign: 'right' }}>
         {title}
       </ThemedText>
       {note ? (
@@ -308,7 +304,7 @@ export function Row({
           {title}
         </ThemedText>
         {subtitle ? (
-          <ThemedText type="small" themeColor="textSecondary" numberOfLines={2}>
+          <ThemedText type="small" themeColor="textSecondary" numberOfLines={3}>
             {subtitle}
           </ThemedText>
         ) : null}

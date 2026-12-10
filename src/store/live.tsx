@@ -4,7 +4,7 @@ import { createContext, use, useEffect, useRef, useState, type ReactNode } from 
 import type { Coord } from '@/data/types';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/store/auth';
-import { ME } from '@/store/rides';
+import { getTestLocation, ME } from '@/store/rides';
 import { notify } from '@/utils/notify';
 
 /** A position older than this means the driver's app is closed or offline. */
@@ -72,6 +72,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
   const [sharing, setSharing] = useState<{ tripId: string; signIn: string } | null>(null);
   const [myPosition, setMyPosition] = useState<Coord | null>(null);
   const watch = useRef<Location.LocationSubscription | null>(null);
+  const simulate = useRef<ReturnType<typeof setInterval> | null>(null);
   const lastSent = useRef(0);
   const done = useRef<string[]>([]);
   const sharingRef = useRef<string | null>(null);
@@ -124,6 +125,8 @@ export function LiveProvider({ children }: { children: ReactNode }) {
   const stopWatching = () => {
     watch.current?.remove();
     watch.current = null;
+    if (simulate.current) clearInterval(simulate.current);
+    simulate.current = null;
     sharingRef.current = null;
     setSharing(null);
     setMyPosition(null);
@@ -134,6 +137,8 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     if (myId) return;
     watch.current?.remove();
     watch.current = null;
+    if (simulate.current) clearInterval(simulate.current);
+    simulate.current = null;
     sharingRef.current = null;
   }, [myId]);
 
@@ -181,6 +186,17 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       sharingRef.current = tripId;
       if (signIn) setSharing({ tripId, signIn });
       lastSent.current = 0;
+      // Dev builds with a 🧪 test location: the car sits there instead of following GPS, so
+      // trips can be tried (and screenshotted) without sharing where the phone really is
+      const test = getTestLocation();
+      if (test) {
+        setMyPosition(test.coord);
+        send(tripId, test.coord, true);
+        simulate.current = setInterval(() => {
+          if (sharingRef.current === tripId) send(tripId, test.coord, true);
+        }, SEND_EVERY_MS);
+        return true;
+      }
       watch.current = await Location.watchPositionAsync(
         { accuracy: Location.Accuracy.High, distanceInterval: 15, timeInterval: 4000 },
         (pos) => {

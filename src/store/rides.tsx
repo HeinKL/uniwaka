@@ -146,6 +146,11 @@ export type TestLocation = { name: string; coord: Coord };
  */
 let testOverride: TestLocation | null = null;
 
+/** Dev builds only: the test location standing in for the device, if one is set. */
+export function getTestLocation(): TestLocation | null {
+  return __DEV__ ? testOverride : null;
+}
+
 async function locate(): Promise<UserLocation> {
   try {
     const { granted } = await Location.requestForegroundPermissionsAsync();

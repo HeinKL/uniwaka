@@ -178,7 +178,7 @@ export function FilterPage({
               toNote={toCampus ? 'Mt Albert' : spotEditable ? 'tap to change' : 'your ride’s end'}
               onPress={spotEditable ? () => setPickingSpot(true) : undefined}
             />
-            <View style={styles.chips}>
+            <View style={styles.chipRow}>
               <Chip
                 label={`To ${CAMPUS.name}`}
                 selected={toCampus}
@@ -300,6 +300,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.three,
     paddingVertical: 14,
   },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   chips: { gap: Spacing.two, paddingRight: Spacing.three },
   footer: {
     borderTopWidth: StyleSheet.hairlineWidth,

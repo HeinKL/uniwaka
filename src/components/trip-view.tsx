@@ -237,8 +237,10 @@ export function DriverTripSheet({ ride }: { ride: Ride }) {
           </View>
         )}
         <View style={{ flex: 1 }}>
-          <ThemedText style={styles.title} numberOfLines={1}>
-            {next ? `${toCampus ? 'Pick up' : 'Drop off'} ${name}` : `Drive to ${place}`}
+          <ThemedText style={styles.title} numberOfLines={2}>
+            {next
+              ? `${toCampus ? 'Pick up' : 'Drop off'} ${name}`
+              : `Drive to ${toCampus ? CAMPUS.name : ride.place}`}
           </ThemedText>
           <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
             {eta} · {next ? place : 'last stop'}
