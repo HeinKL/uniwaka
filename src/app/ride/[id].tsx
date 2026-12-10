@@ -3,6 +3,7 @@ import { useState, type ComponentProps } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ChatButton } from '@/components/chat';
+import { PickupAddress } from '@/components/pickup-address';
 import { ReportSheet, type ReportPerson } from '@/components/report-sheet';
 import { RequestCard } from '@/components/request-card';
 import { riderLook, RouteLine } from '@/components/ride-card';
@@ -153,6 +154,22 @@ export default function RideDetailScreen() {
         <>
           <SectionLabel>Your plan</SectionLabel>
           <Timeline ride={ride} plan={plan} name={memberName} />
+          {plan.stops.length > 0 ? (
+            <>
+              <SectionLabel>{toCampus ? 'Pickups' : 'Drop-offs'}</SectionLabel>
+              {/* Only accepted riders are in the plan, so their full address is shown */}
+              <Card style={styles.timeline}>
+                {plan.stops.map((s) => (
+                  <View key={s.memberId} style={styles.stop}>
+                    <ThemedText type="small" themeColor="textSecondary">
+                      {memberName(s.memberId)} · {t(s.at)}
+                    </ThemedText>
+                    <PickupAddress place={s.place} spot={s.spot} />
+                  </View>
+                ))}
+              </Card>
+            </>
+          ) : null}
         </>
       )}
 
@@ -436,6 +453,9 @@ const styles = StyleSheet.create({
   },
   timeline: {
     gap: Spacing.two,
+  },
+  stop: {
+    gap: Spacing.one,
   },
   timeRow: {
     flexDirection: 'row',

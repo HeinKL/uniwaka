@@ -85,3 +85,41 @@ export async function searchPlaces(
   }
   return out;
 }
+
+const addressCache = new Map<string, Promise<string | null>>();
+
+/**
+ * The street address of a map point, e.g. "1003 New North Road, Mount Albert, Auckland 1025",
+ * or null when none is found. Uses Photon's reverse lookup (same fair-use terms as search above);
+ * each point is looked up once per app session.
+ */
+export function streetAddress(coord: Coord): Promise<string | null> {
+  const key = `${coord.latitude.toFixed(5)},${coord.longitude.toFixed(5)}`;
+  const cached = addressCache.get(key);
+  if (cached) return cached;
+  const lookup = (async () => {
+    const url = `https://photon.komoot.io/reverse?lat=${coord.latitude}&lon=${coord.longitude}&lang=en&limit=1`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`Address lookup failed (${res.status})`);
+    const json = (await res.json()) as {
+      features?: (PhotonFeature & { properties: { postcode?: string; state?: string } })[];
+    };
+    const p = json.features?.[0]?.properties;
+    if (!p) return null;
+    const street = [p.housenumber, p.street].filter(Boolean).join(' ');
+    const first = street || p.name;
+    if (!first) return null;
+    const area = p.district ?? p.locality;
+    // NZ style: "Auckland 1025" (Photon's city is often the local board, e.g. Albert-Eden)
+    const city = [p.state ?? p.city, p.postcode].filter(Boolean).join(' ');
+    return [first, area, city]
+      .filter((x, i, xs): x is string => Boolean(x) && xs.indexOf(x) === i)
+      .join(', ');
+  })().catch(() => {
+    // Let a later look retry after a network hiccup
+    addressCache.delete(key);
+    return null;
+  });
+  addressCache.set(key, lookup);
+  return lookup;
+}

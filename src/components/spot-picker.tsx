@@ -299,8 +299,8 @@ function PickerBody({
                 ))}
               </ScrollView>
               <ThemedText type="small" themeColor="textSecondary">
-                {guessed ? '📍 Pinned at your current location. ' : ''}Everyone can see this pin, so
-                choose a corner or car park rather than your front door.
+                {guessed ? '📍 Pinned at your current location. ' : ''}Other members see this spot
+                on the map. Your driver also gets its full street address once they accept you.
               </ThemedText>
             </>
           )}

@@ -13,6 +13,7 @@ import Reanimated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ChatButton } from '@/components/chat';
+import { PickupAddress } from '@/components/pickup-address';
 import { RequestCard } from '@/components/request-card';
 import { RideCard, riderLook } from '@/components/ride-card';
 import { ModeSwitch } from '@/components/mode-switch';
@@ -550,16 +551,22 @@ export default function HomeScreen() {
           />
         ) : selectedRider && myRide ? (
           selectedRider.accepted ? (
-            <InfoCard
-              title={`🙋 ${memberName(selectedRider.memberId)} · riding with you`}
-              body={(() => {
-                const at = planRide(routes, myRide, acceptedStops(myRide)).stops.find(
-                  (st) => st.memberId === selectedRider.memberId,
-                )?.at;
-                const what = myRide.direction === 'toCampus' ? 'pickup' : 'drop-off';
-                return `${formatDay(myRide.departAt)}, ${what}${at ? ` about ${formatTime(at.toISOString())}` : ''} at ${selectedRider.place}.`;
-              })()}
-            />
+            <Card style={styles.shadow}>
+              <ThemedText type="smallBold">
+                🙋 {memberName(selectedRider.memberId)} · riding with you
+              </ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">
+                {(() => {
+                  const at = planRide(routes, myRide, acceptedStops(myRide)).stops.find(
+                    (st) => st.memberId === selectedRider.memberId,
+                  )?.at;
+                  const what = myRide.direction === 'toCampus' ? 'Pickup' : 'Drop-off';
+                  return `${formatDay(myRide.departAt)} · ${what}${at ? ` about ${formatTime(at.toISOString())}` : ''}`;
+                })()}
+              </ThemedText>
+              {/* Accepted, so the driver gets the full address and directions */}
+              <PickupAddress place={selectedRider.place} spot={selectedRider.spot} />
+            </Card>
           ) : (
             <View style={styles.shadow}>
               <RequestCard ride={myRide} only={selectedRider.memberId} withRide />

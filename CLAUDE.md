@@ -162,7 +162,7 @@ Detours use OSRM road times (see "Pickup timing" above). For launch, the plan is
 - Other platform-split components: `when-picker` (native uses `@react-native-community/datetimepicker`, which doesn't support web, so `.web.tsx` uses `<input type="date|time">`) and `install-storage`. A `.web.tsx` file must never import the native-only package.
 - Spot search in the picker uses Photon (photon.komoot.io, free OpenStreetMap geocoder, Auckland bounding box) in [src/utils/place-search.ts](src/utils/place-search.ts). Like OSRM it's fair-use only; swap it before launch.
 - Bottom panels (Home's ride list, the 🔔 notifications sheet) follow the standard sheet pattern: grab handle, swipe down to close, and a round icon-only ✕. The swipe is `useSwipeDown()` in [src/components/swipe-down.ts](src/components/swipe-down.ts), run on the UI thread with react-native-gesture-handler v3 (`usePanGesture` + `GestureDetector`) and Reanimated, because a JS-thread `PanResponder` lagged on phones. The root layout wraps the app in `GestureHandlerRootView`; a React Native `Modal` needs its own.
-- Riders' and drivers' spots are public meeting points: the spot picker tells people not to pin their front door.
+- Spots are where riders choose to be picked up (their door is fine). Other members see the spot name and pin; once a driver **accepts** a rider, `PickupAddress` ([pickup-address.tsx](src/components/pickup-address.tsx)) shows that driver the pin's full street address (`streetAddress()` in place-search.ts, Photon reverse lookup, cached) and a **Directions** button (Apple Maps on iOS, Google Maps otherwise), on Home (the accepted rider's pin) and ride detail (Pickups / Drop-offs under Your plan). Before accepting, drivers see only the spot name.
 
 ### Admin dashboard
 
