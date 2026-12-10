@@ -21,8 +21,8 @@ import { distanceKm } from '@/utils/geo';
 import { fetchDirections, type Directions, type RouteTable } from '@/utils/routing';
 import { acceptedStops, BE_EARLY_MIN, planRide, routeEnds } from '@/utils/timing';
 
-/** A trip can be started this long before the driver has to leave… */
-const START_BEFORE_MIN = 30;
+/** A trip can be started this long before the driver has to leave (time for pickup chats)… */
+const START_BEFORE_MIN = 60;
 /** …and stays open this long after the planned arrival. */
 const OPEN_AFTER_MIN = 60;
 /** Within this distance the car counts as at a stop. */
@@ -31,7 +31,7 @@ const AT_STOP_KM = 0.15;
 const first = (name: string) => name.split(' ')[0];
 const t = (d: Date) => formatTime(d.toISOString());
 
-/** Whether my ride can be started now (from 30 min before leaving until an hour after arriving). */
+/** Whether my ride can be started now (from an hour before leaving until an hour after arriving). */
 export function tripDue(routes: RouteTable, ride: Ride, now: number) {
   if (ride.cancelled) return false;
   const plan = planRide(routes, ride, acceptedStops(ride));

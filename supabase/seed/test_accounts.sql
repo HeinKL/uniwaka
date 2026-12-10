@@ -13,7 +13,7 @@
 -- Sign in with them while the app uses password sign-in (EXPO_PUBLIC_PASSWORD_SIGN_IN=true).
 --
 -- Ids start with 00000000-de70- : 0000 accounts, 1000 trips, 2000 seat requests.
--- Re-run it (npm run seed) to move the "happening now" ride to 45 minutes from then.
+-- Re-run it (npm run seed) to move the "happening now" ride to an hour from then.
 -- To remove everything: delete from auth.users where email like '%@uniwaka.demo';
 
 begin;
@@ -82,22 +82,20 @@ from (values
   (4, 'request', 1, 'toCampus',   'Mt Albert shops',   -36.884,  174.721, 4, '08:30'::time, null, null)
 ) as t(n, kind, owner, dir, place, lat, lng, day, at, seats, notes);
 
--- A ride happening right now (arrives at Unitec 45 min after this runs), so "Start trip" and
--- following the car can be tried straight away: Test Driver starts it, Test Rider follows.
+-- The demo ride, the whole flow between the two accounts: it arrives at Unitec an hour after
+-- this runs and starts with no requests. Test Rider finds it and requests a seat (requests stay
+-- open about 20 min), Test Driver accepts, then starts the trip and Test Rider follows the car.
 insert into public.trips
   (id, kind, user_id, direction, place, lat, lng, depart_at, seats_total, notes, status)
 values
   (pg_temp.demo_id(1, 5), 'offer', pg_temp.demo_id(0, 2), 'toCampus', 'Mt Eden Village',
-   -36.8786, 174.757, date_trunc('minute', now()) + interval '45 minutes', 3,
-   'Demo trip happening now.', 'open');
+   -36.8786, 174.757, date_trunc('minute', now()) + interval '60 minutes', 3,
+   'Demo trip: request, accept, then start the trip.', 'open');
 
 insert into public.seat_requests (id, trip_id, rider_id, status, pickup_place, pickup_lat, pickup_lng)
 values
   -- Tomorrow: Test Rider is accepted, so they can chat
   (pg_temp.demo_id(2, 1), pg_temp.demo_id(1, 1), pg_temp.demo_id(0, 1), 'accepted',
-   'Mt Albert shops', -36.884, 174.721),
-  -- Now: Test Rider is accepted on the ride happening now
-  (pg_temp.demo_id(2, 3), pg_temp.demo_id(1, 5), pg_temp.demo_id(0, 1), 'accepted',
    'Mt Albert shops', -36.884, 174.721),
   -- In 3 days: Test Rider is waiting, so Test Driver has a request to accept in 🔔
   (pg_temp.demo_id(2, 2), pg_temp.demo_id(1, 3), pg_temp.demo_id(0, 1), 'pending',
