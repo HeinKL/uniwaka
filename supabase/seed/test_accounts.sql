@@ -13,7 +13,7 @@
 -- Sign in with them while the app uses password sign-in (EXPO_PUBLIC_PASSWORD_SIGN_IN=true).
 --
 -- Ids start with 00000000-de70- : 0000 accounts, 1000 trips, 2000 seat requests.
--- Re-run it (npm run seed) to move the "happening now" ride to an hour from then.
+-- Re-run it (npm run seed) to move the demo ride to 90 minutes from then.
 -- To remove everything: delete from auth.users where email like '%@uniwaka.demo';
 
 begin;
@@ -80,14 +80,15 @@ from (values
   (4, 'request', 1, 'toCampus',   'Mt Albert shops',   -36.884,  174.721, 4, '08:30'::time, null, null)
 ) as t(n, kind, owner, dir, place, lat, lng, day, at, seats, notes);
 
--- The demo ride, the whole flow between the two accounts: it arrives at Unitec an hour after
--- this runs and starts with no requests. Test Rider finds it and requests a seat (requests stay
--- open about 20 min), Test Driver accepts, then starts the trip and Test Rider follows the car.
+-- The demo ride, the whole flow between the two accounts: it arrives at Unitec 90 minutes after
+-- this runs and starts with no requests. Test Rider finds it and requests a seat (requests close
+-- 30 min before the driver leaves, and rush hour makes the drive longer, so about an hour), Test
+-- Driver accepts, then starts the trip (open from an hour before leaving) and Test Rider follows.
 insert into public.trips
   (id, kind, user_id, direction, place, lat, lng, depart_at, seats_total, notes, status)
 values
   (pg_temp.demo_id(1, 5), 'offer', pg_temp.demo_id(0, 2), 'toCampus', 'Mt Eden Village',
-   -36.8786, 174.757, date_trunc('minute', now()) + interval '60 minutes', 3,
+   -36.8786, 174.757, date_trunc('minute', now()) + interval '90 minutes', 3,
    'Demo trip: request, accept, then start the trip.', 'open');
 
 -- No seat requests or messages: every request, accept and chat between the demo accounts
