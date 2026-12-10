@@ -15,7 +15,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChatButton } from '@/components/chat';
 import { PickupAddress } from '@/components/pickup-address';
 import { RequestCard } from '@/components/request-card';
-import { DriverTrip, RiderTrip, tripDue } from '@/components/trip-view';
+import {
+  DriverTrip,
+  DriverTripCard,
+  RiderTrip,
+  RiderTripCard,
+  tripDue,
+} from '@/components/trip-view';
 import { RideCard, riderLook } from '@/components/ride-card';
 import { ModeSwitch } from '@/components/mode-switch';
 import { BELL_SIZE, NotificationsBell, useHideBell } from '@/components/notifications';
@@ -605,7 +611,7 @@ export default function HomeScreen() {
         {tripActive && tripRide ? (
           // During a trip, one header replaces the mode switch and search: switching view or
           // searching mid-trip would only hide the trip
-          <View style={styles.topWidth}>
+          <View style={[styles.topWidth, styles.tripTop]}>
             <TripHeader
               title={
                 role === 'driving'
@@ -615,6 +621,8 @@ export default function HomeScreen() {
               detail={tripDetail(tripRide)}
               onOpen={() => setTripOpen(true)}
             />
+            {/* The bottom row (and its 🔔) is the trip card now, so 🔔 sits up here */}
+            <NotificationsBell />
           </View>
         ) : (
           <View style={[styles.topColumn, styles.topWidth]}>
@@ -708,7 +716,14 @@ export default function HomeScreen() {
           const h = Math.round(e.nativeEvent.layout.height);
           setOverlayH((o) => (o.bottom === h ? o : { ...o, bottom: h }));
         }}>
-        {selectedId === CAMPUS_PIN_ID ? (
+        {tripActive && tripRide ? (
+          // During a trip, the bottom shows the live trip itself instead of the main button
+          role === 'driving' ? (
+            <DriverTripCard ride={tripRide} onOpen={() => setTripOpen(true)} />
+          ) : (
+            <RiderTripCard ride={tripRide} onOpen={() => setTripOpen(true)} />
+          )
+        ) : selectedId === CAMPUS_PIN_ID ? (
           <InfoCard
             title={`🎓 ${CAMPUS.fullName}`}
             body="Every Uniwaka trip goes to or from here."
@@ -1341,7 +1356,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Spacing.two,
   },
+  tripTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+  },
   tripHeader: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.two,

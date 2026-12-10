@@ -42,6 +42,20 @@ export function tripDue(routes: RouteTable, ride: Ride, now: number) {
 }
 
 /**
+ * Directions shared between everything showing the same trip (Home's card and the trip screen),
+ * so the same route is fetched once: one request per start (to ~10 m) and target per minute.
+ */
+const shared = new Map<string, { at: number; p: Promise<Directions> }>();
+function sharedDirections(from: Coord, to: Coord, key: string) {
+  const hit = shared.get(key);
+  if (hit && Date.now() - hit.at < 60_000) return hit.p;
+  const p = fetchDirections(from, to);
+  shared.set(key, { at: Date.now(), p });
+  p.catch(() => shared.delete(key));
+  return p;
+}
+
+/**
  * Road directions from a moving point, fetched again only after moving about 200 m, when the
  * target changes, or every minute (so the public routing server isn't flooded).
  */
@@ -62,7 +76,7 @@ function useDirections(from: Coord | null, to: Coord) {
     if (!due) return;
     last.current = { from, to: toKey, at: Date.now() };
     let active = true;
-    fetchDirections(from, to)
+    sharedDirections(from, to, `${fromKey}>${toKey}`)
       .then((d) => active && setDir(d))
       .catch(() => {
         // Keep the last directions; try again on the next move
@@ -395,7 +409,120 @@ export function RiderTrip({ ride, onClose }: { ride: Ride; onClose: () => void }
   );
 }
 
+/** "Open trip ›" link on the Home cards. */
+function OpenLink({ label, onPress }: { label: string; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} hitSlop={8}>
+      <ThemedText type="smallBold" themeColor="primary">
+        {label} ›
+      </ThemedText>
+    </Pressable>
+  );
+}
+
+/**
+ * Home during the driver's trip: the next stop with minutes and distance, its address with
+ * Directions, and "✓ … is in the car", so the common steps don't need the full trip screen.
+ */
+export function DriverTripCard({ ride, onOpen }: { ride: Ride; onOpen: () => void }) {
+  const theme = useTheme();
+  const { routes, memberName } = useRides();
+  const { myPosition, liveTrip, setDone } = useLive();
+  const toCampus = ride.direction === 'toCampus';
+  const plan = planRide(routes, ride, acceptedStops(ride));
+  const done = liveTrip(ride.id)?.doneRiders ?? [];
+  const [, end] = routeEnds(ride);
+  const next = plan.stops.find((st) => !done.includes(st.memberId));
+  const dir = useDirections(myPosition, next?.spot ?? end);
+  const eta = dir ? ` · ${Math.max(1, Math.round(dir.min))} min · ${dir.km.toFixed(1)} km` : '';
+  const atStop = next && myPosition && distanceKm(myPosition, next.spot) < AT_STOP_KM;
+  return (
+    <View style={[styles.homeCard, { backgroundColor: theme.background }]}>
+      <View style={styles.homeTop}>
+        <ThemedText type="small" themeColor="textSecondary" style={{ flex: 1 }}>
+          {next ? 'Next' : 'Last stop'}
+          {eta}
+        </ThemedText>
+        <OpenLink label="Open trip" onPress={onOpen} />
+      </View>
+      {next ? (
+        <>
+          <ThemedText type="smallBold">
+            {toCampus ? 'Pick up' : 'Drop off'} {first(memberName(next.memberId))} · planned{' '}
+            {t(next.at)}
+          </ThemedText>
+          <PickupAddress place={next.place} spot={next.spot} />
+          <Button
+            label={
+              toCampus
+                ? `✓ ${first(memberName(next.memberId))} is in the car`
+                : `✓ Dropped off ${first(memberName(next.memberId))}`
+            }
+            variant={atStop ? 'primary' : 'secondary'}
+            onPress={() => setDone(ride.id, next.memberId, true)}
+          />
+        </>
+      ) : (
+        <PickupAddress place={toCampus ? CAMPUS.name : ride.place} spot={end} />
+      )}
+    </View>
+  );
+}
+
+/**
+ * Home during a rider's trip: how far away the car is (or that they're on board), when to be at
+ * the spot, and Message, matching the follow screen.
+ */
+export function RiderTripCard({ ride, onOpen }: { ride: Ride; onOpen: () => void }) {
+  const theme = useTheme();
+  const { routes, now } = useRides();
+  const { liveTrip } = useLive();
+  const live = liveTrip(ride.id);
+  const fresh = isFresh(live, now);
+  const toCampus = ride.direction === 'toCampus';
+  const mine = planRide(routes, ride, acceptedStops(ride)).stops.find((st) => st.memberId === ME);
+  const done = live?.doneRiders.includes(ME) ?? false;
+  const [, end] = routeEnds(ride);
+  const driver = first(ride.driver.name);
+  const target = !done && mine ? mine.spot : toCampus ? end : (mine?.spot ?? end);
+  const dir = useDirections(live?.spot ?? null, target);
+  const mins = dir ? Math.max(1, Math.round(dir.min)) : null;
+  const ago = live ? Math.round((now - new Date(live.updatedAt).getTime()) / 60_000) : 0;
+  const headline = done
+    ? toCampus
+      ? `On board · arriving ${CAMPUS.name}${mins ? ` in about ${mins} min` : ''}`
+      : `Dropped off at ${mine?.place ?? ride.place}`
+    : fresh
+      ? `${driver} is ${mins ? `${mins} min away` : 'on the way'}`
+      : `${driver}’s position paused · last seen ${ago} min ago`;
+  return (
+    <View style={[styles.homeCard, { backgroundColor: theme.background }]}>
+      <View style={styles.homeTop}>
+        <ThemedText type="smallBold" style={{ flex: 1 }}>
+          {headline}
+        </ThemedText>
+        <OpenLink label="Open" onPress={onOpen} />
+      </View>
+      {mine && !done && toCampus ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          Be at {mine.place} by {t(new Date(mine.at.getTime() - BE_EARLY_MIN * 60_000))}
+        </ThemedText>
+      ) : null}
+      <ChatButton ride={ride} />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  homeCard: {
+    width: '100%',
+    maxWidth: MaxContentWidth,
+    borderRadius: 18,
+    padding: Spacing.three,
+    gap: Spacing.two,
+    boxShadow: '0 4px 16px rgba(0,0,0,0.18)',
+  },
+  homeTop: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   fill: { flex: 1 },
   map: { flex: 1, minHeight: 260 },
   close: {
