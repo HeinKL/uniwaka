@@ -275,6 +275,24 @@ export default function HomeScreen() {
     return `🕐 Ride with ${first} · ${formatTripTime(r)}`;
   };
 
+  // The trip header's second line: the time at Unitec and what's happening now
+  const tripDetail = (r: Ride) => {
+    const when = formatTripTime(r);
+    const live = liveTrip(r.id);
+    const done = live?.doneRiders ?? [];
+    if (role === 'driving') {
+      const next = planRide(routes, r, acceptedStops(r)).stops.find(
+        (st) => !done.includes(st.memberId),
+      );
+      const verb = r.direction === 'toCampus' ? 'pick up' : 'drop off';
+      return next
+        ? `${when} · Next: ${verb} ${memberName(next.memberId).split(' ')[0]}`
+        : `${when} · Next: ${r.direction === 'toCampus' ? CAMPUS.name : r.place}`;
+    }
+    if (done.includes(ME)) return `${when} · You’re on board`;
+    return `${when} · ${riderTripLabel(r).replace(/^\S+\s/, '')}`;
+  };
+
   // Riding: drivers leaving from the same spot share one pin with a count (otherwise one would
   // hide under the other); tapping it lists them
   const spotKey = (c: Coord) => `${c.latitude.toFixed(4)},${c.longitude.toFixed(4)}`;
@@ -584,17 +602,33 @@ export default function HomeScreen() {
           const h = Math.round(e.nativeEvent.layout.height);
           setOverlayH((o) => (o.top === h ? o : { ...o, top: h }));
         }}>
-        <View style={[styles.topColumn, styles.topWidth]}>
-          <ModeSwitch floating onChange={() => setSelectedId(null)} />
-          <SearchPill
-            text={`${direction === 'toCampus' ? 'To' : 'From'} ${CAMPUS.name} · ${filterDetail}`}
-            direction={direction}
-            onOpen={() => setFilterOpen(true)}
-            onFlip={() =>
-              setFilter({ direction: direction === 'toCampus' ? 'fromCampus' : 'toCampus' })
-            }
-          />
-        </View>
+        {tripActive && tripRide ? (
+          // During a trip, one header replaces the mode switch and search: switching view or
+          // searching mid-trip would only hide the trip
+          <View style={styles.topWidth}>
+            <TripHeader
+              title={
+                role === 'driving'
+                  ? '🧭 On a trip'
+                  : `🚗 On a trip with ${tripRide.driver.name.split(' ')[0]}`
+              }
+              detail={tripDetail(tripRide)}
+              onOpen={() => setTripOpen(true)}
+            />
+          </View>
+        ) : (
+          <View style={[styles.topColumn, styles.topWidth]}>
+            <ModeSwitch floating onChange={() => setSelectedId(null)} />
+            <SearchPill
+              text={`${direction === 'toCampus' ? 'To' : 'From'} ${CAMPUS.name} · ${filterDetail}`}
+              direction={direction}
+              onOpen={() => setFilterOpen(true)}
+              onFlip={() =>
+                setFilter({ direction: direction === 'toCampus' ? 'fromCampus' : 'toCampus' })
+              }
+            />
+          </View>
+        )}
       </View>
 
       {filterOpen ? (
@@ -1169,6 +1203,41 @@ function RideList({
   );
 }
 
+/** During a trip: what's happening, in the place of the mode switch and search. */
+function TripHeader({
+  title,
+  detail,
+  onOpen,
+}: {
+  title: string;
+  detail: string;
+  onOpen: () => void;
+}) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${title}. ${detail}. Open the trip`}
+      onPress={onOpen}
+      style={({ pressed }) => [
+        styles.tripHeader,
+        { backgroundColor: theme.primary, opacity: pressed ? 0.85 : 1 },
+      ]}>
+      <View style={{ flex: 1 }}>
+        <ThemedText type="smallBold" style={{ color: theme.primaryText, fontSize: 17 }}>
+          {title}
+        </ThemedText>
+        <ThemedText type="small" numberOfLines={1} style={{ color: theme.primaryText }}>
+          {detail}
+        </ThemedText>
+      </View>
+      <ThemedText type="smallBold" style={{ color: theme.primaryText }}>
+        Open ›
+      </ThemedText>
+    </Pressable>
+  );
+}
+
 /**
  * The search, closed: one line saying what the map shows (tap to open the search page), and a
  * ⇄ button that flips To / From Unitec straight away, since riders switch direction often.
@@ -1271,6 +1340,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.two,
+  },
+  tripHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: 12,
+    borderRadius: 18,
+    boxShadow: '0 4px 16px rgba(0,0,0,0.18)',
   },
   searchPill: {
     flexDirection: 'row',
