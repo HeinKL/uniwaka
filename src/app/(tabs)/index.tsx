@@ -253,10 +253,27 @@ export default function HomeScreen() {
     role === 'driving'
       ? (rides.find((r) => r.id === sharing) ??
         rides.find((r) => isMyRide(r) && tripDue(routes, r, now)))
-      : rides.find(
+      : // Riding: my accepted ride once its driver is sharing, or around its time even if they
+        // haven't started (or their position has paused), so the rider always sees their trip
+        rides.find(
           (r) =>
-            !isMyRide(r) && myRequest(r)?.status === 'accepted' && isFresh(liveTrip(r.id), now),
+            !isMyRide(r) &&
+            !r.cancelled &&
+            myRequest(r)?.status === 'accepted' &&
+            (liveTrip(r.id) || tripDue(routes, r, now)),
         );
+
+  // What the rider's trip button says: on the way, paused, or not started yet
+  const riderTripLabel = (r: Ride) => {
+    const first = r.driver.name.split(' ')[0];
+    const live = liveTrip(r.id);
+    if (isFresh(live, now)) return `🚗 ${first} is on the way`;
+    if (live) {
+      const mins = Math.max(2, Math.round((now - new Date(live.updatedAt).getTime()) / 60_000));
+      return `🚗 ${first} · last seen ${mins} min ago`;
+    }
+    return `🕐 Ride with ${first} · ${formatTripTime(r)}`;
+  };
 
   // Riding: drivers leaving from the same spot share one pin with a count (otherwise one would
   // hide under the other); tapping it lists them
@@ -687,7 +704,7 @@ export default function HomeScreen() {
                       ? sharing === tripRide.id
                         ? '🧭 Trip in progress'
                         : '▶ Start trip'
-                      : `🚗 ${tripRide.driver.name.split(' ')[0]} is on the way`
+                      : riderTripLabel(tripRide)
                   }
                   strong
                   onPress={() => setTripOpen(true)}
