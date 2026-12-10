@@ -15,13 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChatButton } from '@/components/chat';
 import { PickupAddress } from '@/components/pickup-address';
 import { RequestCard } from '@/components/request-card';
-import {
-  DriverTrip,
-  DriverTripCard,
-  RiderTrip,
-  RiderTripCard,
-  tripDue,
-} from '@/components/trip-view';
+import { DriverTripCard, RiderTripCard, tripDue } from '@/components/trip-view';
 import { RideCard, riderLook } from '@/components/ride-card';
 import { ModeSwitch } from '@/components/mode-switch';
 import { BELL_SIZE, NotificationsBell, useHideBell } from '@/components/notifications';
@@ -116,8 +110,7 @@ export default function HomeScreen() {
   const [filterOpen, setFilterOpen] = useState(false);
   const [sheet, setSheet] = useState<'rides' | null>(null);
   // The live trip view (driver's trip, or a rider following their driver)
-  const [tripOpen, setTripOpen] = useState(false);
-  const { sharing, liveTrip, myPosition } = useLive();
+  const { sharing, liveTrip, myPosition, startTrip } = useLive();
 
   // Home places its own 🔔 in the bottom row (lined up with the main button), so the floating one
   // used on other tabs is hidden here
@@ -591,7 +584,8 @@ export default function HomeScreen() {
         selectedId={rideGroupId ?? selectedId}
         // During a trip, tapping the car opens the trip screen
         onSelect={(id) =>
-          tripActive && tripRide && id === tripRide.id ? setTripOpen(true) : setSelectedId(id)
+          // During a trip the card already shows the car's details
+          tripActive && tripRide && id === tripRide.id ? setSelectedId(null) : setSelectedId(id)
         }
         route={shownRoute}
         fitTo={fitTo}
@@ -619,7 +613,6 @@ export default function HomeScreen() {
                   : `🚗 On a trip with ${tripRide.driver.name.split(' ')[0]}`
               }
               detail={tripDetail(tripRide)}
-              onOpen={() => setTripOpen(true)}
             />
             {/* The bottom row (and its 🔔) is the trip card now, so 🔔 sits up here */}
             <NotificationsBell />
@@ -719,9 +712,9 @@ export default function HomeScreen() {
         {tripActive && tripRide ? (
           // During a trip, the bottom shows the live trip itself instead of the main button
           role === 'driving' ? (
-            <DriverTripCard ride={tripRide} onOpen={() => setTripOpen(true)} />
+            <DriverTripCard ride={tripRide} />
           ) : (
-            <RiderTripCard ride={tripRide} onOpen={() => setTripOpen(true)} />
+            <RiderTripCard ride={tripRide} />
           )
         ) : selectedId === CAMPUS_PIN_ID ? (
           <InfoCard
@@ -816,15 +809,15 @@ export default function HomeScreen() {
               {tripRide ? (
                 // A trip happening now takes over the main button, in either view
                 <Pill
-                  label={
-                    role === 'driving'
-                      ? sharing === tripRide.id
-                        ? '🧭 Trip in progress'
-                        : '▶ Start trip'
-                      : riderTripLabel(tripRide)
-                  }
+                  label={role === 'driving' ? '▶ Start trip' : riderTripLabel(tripRide)}
                   strong
-                  onPress={() => setTripOpen(true)}
+                  onPress={() =>
+                    role === 'driving'
+                      ? // Starting shares my position; Home then shows the trip itself
+                        startTrip(tripRide.id)
+                      : // Not started yet: the ride's page has the plan and chat
+                        router.push({ pathname: '/ride/[id]', params: { id: tripRide.id } })
+                  }
                 />
               ) : role === 'riding' ? (
                 <Pill
@@ -863,14 +856,6 @@ export default function HomeScreen() {
           </View>
         )}
       </View>
-
-      {tripOpen && tripRide ? (
-        role === 'driving' ? (
-          <DriverTrip ride={tripRide} onClose={() => setTripOpen(false)} />
-        ) : (
-          <RiderTrip ride={tripRide} onClose={() => setTripOpen(false)} />
-        )
-      ) : null}
     </View>
   );
 }
@@ -1219,25 +1204,13 @@ function RideList({
 }
 
 /** During a trip: what's happening, in the place of the mode switch and search. */
-function TripHeader({
-  title,
-  detail,
-  onOpen,
-}: {
-  title: string;
-  detail: string;
-  onOpen: () => void;
-}) {
+function TripHeader({ title, detail }: { title: string; detail: string }) {
   const theme = useTheme();
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${title}. ${detail}. Open the trip`}
-      onPress={onOpen}
-      style={({ pressed }) => [
-        styles.tripHeader,
-        { backgroundColor: theme.primary, opacity: pressed ? 0.85 : 1 },
-      ]}>
+    <View
+      accessibilityRole="header"
+      accessibilityLabel={`${title}. ${detail}`}
+      style={[styles.tripHeader, { backgroundColor: theme.primary }]}>
       <View style={{ flex: 1 }}>
         <ThemedText type="smallBold" style={{ color: theme.primaryText, fontSize: 17 }}>
           {title}
@@ -1246,10 +1219,7 @@ function TripHeader({
           {detail}
         </ThemedText>
       </View>
-      <ThemedText type="smallBold" style={{ color: theme.primaryText }}>
-        Open ›
-      </ThemedText>
-    </Pressable>
+    </View>
   );
 }
 
