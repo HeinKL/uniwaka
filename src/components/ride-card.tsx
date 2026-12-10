@@ -167,11 +167,13 @@ export function RideCard({ ride }: { ride: Ride }) {
                 </ThemedText>
               </View>
             )}
-            {ride.driver.neighborhood ? (
-              <ThemedText type="small" themeColor="textSecondary">
-                {ride.driver.neighborhood}
-              </ThemedText>
-            ) : null}
+            <ThemedText
+              type="small"
+              themeColor="textSecondary"
+              numberOfLines={1}
+              style={styles.place}>
+              {ride.direction === 'toCampus' ? 'from' : 'to'} {ride.place}
+            </ThemedText>
             {ride.repeatWeekly ? (
               <ThemedText type="small" themeColor="textSecondary">
                 · Weekly
@@ -185,6 +187,9 @@ export function RideCard({ ride }: { ride: Ride }) {
 }
 
 const styles = StyleSheet.create({
+  place: {
+    flexShrink: 1,
+  },
   topRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',

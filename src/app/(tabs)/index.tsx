@@ -1012,11 +1012,13 @@ function SelectedRide({ ride, rider, onBack }: { ride: Ride; rider: Stop; onBack
       <Row
         first
         left={<Avatar name={ride.driver.name} size={44} />}
-        title={`${first}${ride.driver.neighborhood ? ` · ${ride.driver.neighborhood}` : ''}`}
+        title={`${first} · ${toCampus ? 'from' : 'to'} ${ride.place}`}
         subtitle={[
           `${toCampus ? 'At' : 'Leaves'} ${CAMPUS.name} ${formatDay(ride.departAt).toLowerCase()} ${t(new Date(ride.departAt))}`,
-          stopAt ? `picks you up ~${t(stopAt)} at ${pickup.place}` : `from ${ride.place}`,
-        ].join(' · ')}
+          stopAt ? `picks you up ~${t(stopAt)} at ${pickup.place}` : '',
+        ]
+          .filter(Boolean)
+          .join(' · ')}
         right={
           <View style={styles.seatsCol}>
             <SeatDots taken={ride.seatsTotal - left} total={ride.seatsTotal} />
@@ -1230,7 +1232,7 @@ function RideList({
                   first={i === 0}
                   onPress={() => onSelect(r.id)}
                   left={<Avatar name={r.driver.name} size={44} />}
-                  title={`${r.driver.name.split(' ')[0]}${r.driver.neighborhood ? ` · ${r.driver.neighborhood}` : ''}`}
+                  title={`${r.driver.name.split(' ')[0]} · ${direction === 'toCampus' ? 'from' : 'to'} ${r.place}`}
                   subtitle={[
                     `${direction === 'toCampus' ? 'At' : 'Leaves'} ${CAMPUS.name} ${formatDay(r.departAt).toLowerCase()} ${t(new Date(r.departAt))}`,
                     mine
@@ -1239,8 +1241,10 @@ function RideList({
                         : '⏳ Asked'
                       : stopAt
                         ? `picks you up ~${t(stopAt)}${added > 0 ? ` · +${added} min for them` : ''}`
-                        : `from ${r.place}`,
-                  ].join(' · ')}
+                        : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
                   right={
                     <View style={styles.seatsCol}>
                       <SeatDots taken={r.seatsTotal - left} total={r.seatsTotal} />
