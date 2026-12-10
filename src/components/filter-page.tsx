@@ -176,16 +176,10 @@ export function FilterPage({
             <Ribbon
               from={toCampus ? `📍 ${placeOf(draft)}` : `🎓 ${CAMPUS.name}`}
               fromNote={
-                toCampus
-                  ? myRide
-                    ? 'your ride’s start · tap to move'
-                    : 'tap to change'
-                  : 'Mt Albert'
+                toCampus ? (myRide ? 'tap to move your start' : 'tap to change') : 'Mt Albert'
               }
               to={toCampus ? `🎓 ${CAMPUS.name}` : `📍 ${placeOf(draft)}`}
-              toNote={
-                toCampus ? 'Mt Albert' : myRide ? 'your ride’s end · tap to move' : 'tap to change'
-              }
+              toNote={toCampus ? 'Mt Albert' : myRide ? 'tap to move your end' : 'tap to change'}
               onPress={moving ? undefined : () => setPickingSpot(true)}
             />
             <View style={styles.chipRow}>
