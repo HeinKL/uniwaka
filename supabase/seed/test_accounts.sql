@@ -74,10 +74,8 @@ select
   pg_temp.demo_id(1, n), kind, pg_temp.demo_id(0, owner), dir, place, lat, lng,
   pg_temp.nz_at(day, at), seats, notes, 'open'
 from (values
-  -- Test Driver's rides (from Mt Eden, so Mt Albert shops is on the way)
-  (1, 'offer',   2, 'toCampus',   'Mt Eden Village',   -36.8786, 174.757, 1, '08:30'::time, 3,    'Grey hatchback, I’ll wait by the bus stop.'),
+  -- Test Driver's ride home in 2 days (Mt Albert shops is on the way), with no requests
   (2, 'offer',   2, 'fromCampus', 'Kingsland station', -36.872,  174.744, 2, '16:30'::time, 3,    null),
-  (3, 'offer',   2, 'toCampus',   'Mt Eden Village',   -36.8786, 174.757, 3, '09:00'::time, 3,    null),
   -- Test Rider's lift request (shows on the map in Test Driver's Driver view)
   (4, 'request', 1, 'toCampus',   'Mt Albert shops',   -36.884,  174.721, 4, '08:30'::time, null, null)
 ) as t(n, kind, owner, dir, place, lat, lng, day, at, seats, notes);
@@ -92,19 +90,7 @@ values
    -36.8786, 174.757, date_trunc('minute', now()) + interval '60 minutes', 3,
    'Demo trip: request, accept, then start the trip.', 'open');
 
-insert into public.seat_requests (id, trip_id, rider_id, status, pickup_place, pickup_lat, pickup_lng)
-values
-  -- Tomorrow: Test Rider is accepted, so they can chat
-  (pg_temp.demo_id(2, 1), pg_temp.demo_id(1, 1), pg_temp.demo_id(0, 1), 'accepted',
-   'Mt Albert shops', -36.884, 174.721),
-  -- In 3 days: Test Rider is waiting, so Test Driver has a request to accept in 🔔
-  (pg_temp.demo_id(2, 2), pg_temp.demo_id(1, 3), pg_temp.demo_id(0, 1), 'pending',
-   'Mt Albert shops', -36.884, 174.721);
--- In 2 days (going home): no requests yet, so Test Rider can try "Request a seat"
-
-insert into public.messages (trip_id, sender_id, body, created_at)
-values
-  (pg_temp.demo_id(1, 1), pg_temp.demo_id(0, 2), 'Hi! I’ll pick you up at Mt Albert shops tomorrow.', now() - interval '30 minutes'),
-  (pg_temp.demo_id(1, 1), pg_temp.demo_id(0, 1), 'Great, thanks! I’ll be outside the bakery.', now() - interval '20 minutes');
+-- No seat requests or messages: every request, accept and chat between the demo accounts
+-- happens live in the demo.
 
 commit;
