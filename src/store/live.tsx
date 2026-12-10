@@ -4,7 +4,7 @@ import { createContext, use, useEffect, useRef, useState, type ReactNode } from 
 import type { Coord } from '@/data/types';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/store/auth';
-import { getTestLocation, ME } from '@/store/rides';
+import { getTestLocation, ME, useRides } from '@/store/rides';
 import { notify } from '@/utils/notify';
 
 /** A position older than this means the driver's app is closed or offline. */
@@ -44,7 +44,8 @@ type LiveContextValue = {
   /** Start sharing my position for a ride I drive; false if location isn't allowed */
   startTrip: (tripId: string) => Promise<boolean>;
   /** Stop sharing and remove the live trip (this ride's, even if sharing already stopped) */
-  endTrip: (tripId: string) => Promise<void>;
+  /** Stop sharing. `finished`: the trip is done (marks the ride finished, so it can't restart). */
+  endTrip: (tripId: string, finished?: boolean) => Promise<void>;
   /** Mark a rider picked up / dropped off (or undo); `memberId` as in the ride's requests */
   setDone: (tripId: string, memberId: string, done: boolean) => void;
 };
@@ -61,6 +62,7 @@ export const isFresh = (l: LiveTrip | undefined, now: number) =>
  */
 export function LiveProvider({ children }: { children: ReactNode }) {
   const { session } = useAuth();
+  const { refresh: refreshRides } = useRides();
   const myId = session?.user.id ?? null;
   // Sharing belongs to one sign-in: signing out (or in as someone else) must not leave a trip
   // looking shared after its location watch has stopped
@@ -206,10 +208,18 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       );
       return true;
     },
-    endTrip: async (tripId) => {
+    endTrip: async (tripId, finished) => {
       stopWatching();
       const { error } = await supabase.from('trip_live').delete().eq('trip_id', tripId);
       if (error) notify('Couldn’t end the trip', error.message);
+      if (finished) {
+        const { error: e } = await supabase
+          .from('trips')
+          .update({ finished_at: new Date().toISOString() })
+          .eq('id', tripId);
+        if (e) notify('Couldn’t finish the trip', e.message);
+        else await refreshRides();
+      }
     },
     setDone: (tripId, memberId, isDone) => {
       done.current = isDone

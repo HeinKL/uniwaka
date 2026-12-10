@@ -31,7 +31,7 @@ const t = (d: Date) => formatTime(d.toISOString());
 
 /** Whether my ride can be started now (from an hour before leaving until an hour after arriving). */
 export function tripDue(routes: RouteTable, ride: Ride, now: number) {
-  if (ride.cancelled) return false;
+  if (ride.cancelled || ride.finished) return false;
   const plan = planRide(routes, ride, acceptedStops(ride));
   return (
     now >= plan.leaveAt.getTime() - START_BEFORE_MIN * 60_000 &&
@@ -268,7 +268,7 @@ export function DriverTripSheet({ ride }: { ride: Ride }) {
         <Button
           label="Finish trip"
           variant={atTarget ? 'primary' : 'secondary'}
-          onPress={() => endTrip(ride.id)}
+          onPress={() => endTrip(ride.id, true)}
         />
       )}
       <View style={styles.links}>

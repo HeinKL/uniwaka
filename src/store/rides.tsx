@@ -50,8 +50,9 @@ export const myRequest = (ride: Ride): SeatRequest | undefined =>
 export const acceptedCount = (ride: Ride) =>
   ride.requests.filter((r) => r.status === 'accepted').length;
 export const seatsLeft = (ride: Ride) => ride.seatsTotal - acceptedCount(ride);
-export const isPast = (item: { departAt: string }, now: number) =>
-  new Date(item.departAt).getTime() < now;
+/** Over: its time at Unitec has passed, or (rides) the driver already finished it. */
+export const isPast = (item: { departAt: string; finished?: boolean }, now: number) =>
+  Boolean(item.finished) || new Date(item.departAt).getTime() < now;
 
 /** True when I actually shared this trip (rode in it, or drove with at least one rider). */
 export const iShared = (ride: Ride) =>
@@ -198,6 +199,7 @@ type TripRow = {
   status: 'open' | 'matched';
   notice_min: number;
   cancelled_at: string | null;
+  finished_at: string | null;
   max_extra_min: number;
   owner: ProfileRef;
   seat_requests: {
@@ -214,7 +216,7 @@ type TripRow = {
 
 const TRIP_SELECT = `
   id, kind, user_id, direction, place, lat, lng, depart_at, seats_total, repeat_weekly, notes, status,
-  notice_min, max_extra_min, cancelled_at,
+  notice_min, max_extra_min, cancelled_at, finished_at,
   owner:profiles!trips_user_id_fkey(id, name, neighborhood),
   seat_requests(id, rider_id, status, thanked, pickup_place, pickup_lat, pickup_lng,
     rider:profiles!seat_requests_rider_id_fkey(id, name, neighborhood))
@@ -275,6 +277,7 @@ function mapRows(rows: TripRow[], myId: string) {
         noticeMin: r.notice_min ?? 30,
         maxExtraMin: r.max_extra_min ?? 10,
         cancelled: Boolean(r.cancelled_at),
+        finished: Boolean(r.finished_at),
         thanked: requests.find((q) => q.memberId === ME)?.thanked,
       });
     } else if (r.status === 'open') {

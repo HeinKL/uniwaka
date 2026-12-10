@@ -50,6 +50,8 @@ export type Ride = Trip & {
   notes?: string;
   /** The driver cancelled it. Only kept (and loaded) for riders who had asked to join. */
   cancelled?: boolean;
+  /** The driver tapped "Finish trip" */
+  finished?: boolean;
   /** Requests close this many minutes before the driver has to leave */
   noticeMin: number;
   /** Most extra minutes the driver will add for pickups, in total */
