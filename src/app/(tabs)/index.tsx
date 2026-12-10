@@ -607,7 +607,7 @@ export default function HomeScreen() {
           value={filters[role]}
           now={now}
           placeOf={(f) => matchFor(f).myStop.place}
-          hasRide={(f) => Boolean(matchFor(f).myRide)}
+          rideFor={(f) => matchFor(f).myRide}
           applyLabel={(f) => {
             const m = matchFor(f);
             const n = role === 'riding' ? m.drivers.length : m.riders.length;

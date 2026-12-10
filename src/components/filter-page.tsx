@@ -3,15 +3,17 @@ import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { SpotPicker, type SpotValue } from '@/components/spot-picker';
+import { SpotPicker, spotCoord, type SpotValue } from '@/components/spot-picker';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Chip, Ribbon } from '@/components/ui';
 import { WhenPicker } from '@/components/when-picker';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { CAMPUS } from '@/data/campus';
-import type { Coord, Direction } from '@/data/types';
+import type { Coord, Direction, Ride } from '@/data/types';
 import { useTheme } from '@/hooks/use-theme';
 import type { Mode } from '@/store/mode';
+import { useRides } from '@/store/rides';
+import { notify } from '@/utils/notify';
 
 /** What Home's map is filtered to. Each view (rider / driver) keeps its own. */
 export type Filter = {
@@ -70,8 +72,8 @@ type Props = {
   placeOf: (f: Filter) => string;
   /** The Apply button's words for a filter, e.g. "Show 5 rides" */
   applyLabel: (f: Filter) => string;
-  /** Driver: the filter picks one of my rides, which fixes where I start (so no spot) */
-  hasRide: (f: Filter) => boolean;
+  /** Driver: the ride of mine a filter picks; its start (or end) is the spot, moved in place */
+  rideFor: (f: Filter) => Ride | undefined;
   /** For the spot picker: the usual spot and where to start without one */
   usual: SpotValue | null;
   fallback: Coord;
@@ -92,7 +94,7 @@ export function FilterPage({
   now,
   placeOf,
   applyLabel,
-  hasRide,
+  rideFor,
   usual,
   fallback,
   onApply,
@@ -105,8 +107,10 @@ export function FilterPage({
   const [pickingSpot, setPickingSpot] = useState(false);
   const { direction, at } = draft;
   const riding = role === 'riding';
-  // A driver's posted ride fixes their start, so only riders (or drivers without a ride) pick a spot
-  const spotEditable = riding || !hasRide(draft);
+  const { moveRide } = useRides();
+  // A driver's posted ride fixes their start: changing the spot moves the ride itself
+  const myRide = riding ? undefined : rideFor(draft);
+  const [moving, setMoving] = useState(false);
   const toCampus = direction === 'toCampus';
 
   const today = startOfDay(now);
@@ -172,11 +176,17 @@ export function FilterPage({
             <Ribbon
               from={toCampus ? `📍 ${placeOf(draft)}` : `🎓 ${CAMPUS.name}`}
               fromNote={
-                toCampus ? (spotEditable ? 'tap to change' : 'your ride’s start') : 'Mt Albert'
+                toCampus
+                  ? myRide
+                    ? 'your ride’s start · tap to move'
+                    : 'tap to change'
+                  : 'Mt Albert'
               }
               to={toCampus ? `🎓 ${CAMPUS.name}` : `📍 ${placeOf(draft)}`}
-              toNote={toCampus ? 'Mt Albert' : spotEditable ? 'tap to change' : 'your ride’s end'}
-              onPress={spotEditable ? () => setPickingSpot(true) : undefined}
+              toNote={
+                toCampus ? 'Mt Albert' : myRide ? 'your ride’s end · tap to move' : 'tap to change'
+              }
+              onPress={moving ? undefined : () => setPickingSpot(true)}
             />
             <View style={styles.chipRow}>
               <Chip
@@ -190,7 +200,7 @@ export function FilterPage({
                 onPress={() => setDraft(withDirection(draft, 'fromCampus'))}
               />
             </View>
-            {spotEditable && !draft.spot ? (
+            {!myRide && !draft.spot ? (
               <ThemedText type="small" themeColor="textSecondary">
                 {spotLabel}: your location, or your usual spot when it’s off.
               </ThemedText>
@@ -253,7 +263,30 @@ export function FilterPage({
           </View>
         </View>
 
-        {pickingSpot ? (
+        {pickingSpot && myRide ? (
+          <SpotPicker
+            value={{ place: myRide.place, pinned: myRide.spot }}
+            onDone={async (v) => {
+              setPickingSpot(false);
+              if (myRide.requests.some((r) => r.status === 'accepted')) {
+                notify(
+                  'Riders are already with you',
+                  'Someone has a seat on this ride, so its start can’t move. Message them, or cancel and post a new ride.',
+                );
+                return;
+              }
+              setMoving(true);
+              await moveRide(myRide.id, v.place, spotCoord(v, myRide.spot));
+              setMoving(false);
+            }}
+            onClose={() => setPickingSpot(false)}
+            label={toCampus ? 'Move your ride’s start' : 'Move your ride’s end'}
+            direction={direction}
+            showRoute
+            usual={usual}
+            fallback={myRide.spot}
+          />
+        ) : pickingSpot ? (
           <SpotPicker
             value={draft.spot ?? { place: placeOf(draft), pinned: null }}
             onDone={(v) => {

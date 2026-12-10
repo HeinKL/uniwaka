@@ -332,6 +332,8 @@ type RidesContextValue = {
   /** Returns the new ride's id, or null if it failed (the user has been told why). */
   offerRide: (input: NewRideInput) => Promise<string | null>;
   cancelRide: (rideId: string) => Promise<void>;
+  /** Move my ride's start (to Unitec) or end (from Unitec). Returns whether it was saved. */
+  moveRide: (rideId: string, place: string, spot: Coord) => Promise<boolean>;
   thankDriver: (rideId: string) => Promise<void>;
   postNeed: (input: NewNeedInput) => Promise<string | null>;
   cancelNeed: (needId: string) => Promise<void>;
@@ -606,6 +608,15 @@ export function RidesProvider({ children }: { children: ReactNode }) {
             .eq('id', rideId)
         : await supabase.from('trips').delete().eq('id', rideId);
       if (ok(error, 'cancel this ride')) await refresh();
+    },
+    moveRide: async (rideId, place, spot) => {
+      const { error } = await supabase
+        .from('trips')
+        .update({ place, lat: spot.latitude, lng: spot.longitude })
+        .eq('id', rideId);
+      if (!ok(error, 'move your ride')) return false;
+      await refresh();
+      return true;
     },
     thankDriver: async (rideId) => {
       const req = requestOf(rideId, ME);
