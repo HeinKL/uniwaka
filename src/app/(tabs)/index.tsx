@@ -108,6 +108,8 @@ export default function HomeScreen() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   // Each view (rider / driver) keeps its own filters: direction, spot and day + time.
   // Mornings default to "to campus", afternoons to "from campus".
+  // The due ride the driver chose to look away from (by searching for another time)
+  const [hideDue, setHideDue] = useState<string | null>(null);
   const [filters, setFilters] = useState<Record<Role, Filter>>(() => {
     const d: Direction = new Date(now).getHours() < 12 ? 'toCampus' : 'fromCampus';
     return {
@@ -239,6 +241,17 @@ export default function HomeScreen() {
       riders,
     };
   };
+  // Driving: a ride of mine due to start now takes over Home (its route, riders and Start trip),
+  // whatever the search was, until I search for something else
+  const dueRide =
+    role === 'driving' && !sharing
+      ? rides.find((r) => isMyRide(r) && tripDue(routes, r, now))
+      : undefined;
+  const showDue = Boolean(dueRide && hideDue !== dueRide.id);
+  const shownFilter: Filter =
+    dueRide && showDue
+      ? { direction: dueRide.direction, spot: null, at: new Date(dueRide.departAt) }
+      : filters[role];
   const {
     direction,
     searchSpot,
@@ -252,7 +265,7 @@ export default function HomeScreen() {
     riderAt,
     drivers,
     riders,
-  } = matchFor(filters[role]);
+  } = matchFor(shownFilter);
 
   // A trip happening now, whatever the filters: driving, the ride I'm sharing or one due to
   // start; riding, an accepted ride whose driver is sharing their position
@@ -605,7 +618,7 @@ export default function HomeScreen() {
       {filterOpen ? (
         <FilterPage
           role={role}
-          value={filters[role]}
+          value={shownFilter}
           now={now}
           placeOf={(f) => matchFor(f).myStop.place}
           rideFor={(f) => matchFor(f).myRide}
@@ -624,6 +637,7 @@ export default function HomeScreen() {
           fallback={hereSpot}
           onApply={(f) => {
             setFilters((fs) => ({ ...fs, [role]: f }));
+            if (dueRide) setHideDue(dueRide.id);
             setSelectedId(null);
             setFilterOpen(false);
           }}
@@ -847,8 +861,8 @@ export default function HomeScreen() {
                 {myRide ? (
                   <Row
                     first
-                    left={<IconCircle icon="🚗" />}
-                    title={`${formatDay(myRide.departAt)} · ${formatTripTime(myRide)}`}
+                    left={<IconCircle icon={myRide.id === tripRide?.id ? '🕐' : '🚗'} />}
+                    title={`${myRide.id === tripRide?.id ? 'Due now' : formatDay(myRide.departAt)} · ${formatTripTime(myRide)}`}
                     subtitle={`From ${myRide.place} · ${acceptedStops(myRide).length} of ${myRide.seatsTotal} seats taken`}
                     right={<Tag label="Open" />}
                     onPress={() =>
@@ -883,22 +897,17 @@ export default function HomeScreen() {
                     left={<IconCircle icon="🕐" />}
                     title={`Due now · ${formatTripTime(tripRide)}`}
                     subtitle={`${tripRide.direction === 'toCampus' ? 'From' : 'To'} ${tripRide.place} · ${acceptedStops(tripRide).length} of ${tripRide.seatsTotal} seats taken`}
-                    right={<Tag label="Open" />}
-                    onPress={() =>
-                      router.push({ pathname: '/ride/[id]', params: { id: tripRide.id } })
-                    }
+                    right={<Tag label="Show" bg={theme.primary} fg={theme.primaryText} />}
+                    onPress={() => {
+                      setHideDue(null);
+                      setSelectedId(null);
+                    }}
                   />
                 ) : null}
-                {tripRide ? (
-                  // Starting shares my position; Home then shows the trip itself
-                  <Button
-                    label={
-                      tripRide.id === myRide?.id
-                        ? '▶ Start trip'
-                        : `▶ Start trip · ${formatTripTime(tripRide)}`
-                    }
-                    onPress={() => startTrip(tripRide.id)}
-                  />
+                {tripRide && tripRide.id === myRide?.id ? (
+                  // Only under the ride it starts (the "Due now" row above). Starting shares my
+                  // position; Home then shows the trip itself
+                  <Button label="▶ Start this trip" onPress={() => startTrip(tripRide.id)} />
                 ) : !myRide ? (
                   <Button
                     label="Offer a ride"
