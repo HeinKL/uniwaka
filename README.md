@@ -56,4 +56,4 @@ docs/             Human-readable documentation
 
 ## Licence
 
-See [LICENSE](LICENSE).
+All rights reserved. The code is public so people can read it, but it isn't licensed for reuse yet. Ask before copying or building on it.
