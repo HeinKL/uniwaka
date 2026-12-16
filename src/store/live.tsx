@@ -188,7 +188,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       sharingRef.current = tripId;
       if (signIn) setSharing({ tripId, signIn });
       lastSent.current = 0;
-      // Dev builds with a 🧪 test location: the car sits there instead of following GPS, so
+      // Dev builds with a test location: the car sits there instead of following GPS, so
       // trips can be tried (and screenshotted) without sharing where the phone really is
       const test = getTestLocation();
       if (test) {

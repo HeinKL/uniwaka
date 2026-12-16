@@ -5,10 +5,13 @@ import { suburbOf } from '@/utils/place-search';
 
 const keyOf = (c: Coord) => `${c.latitude.toFixed(5)},${c.longitude.toFixed(5)}`;
 
-/** Until the suburb is known: the part of a name after its last comma ("…, Mount Albert"). */
+/**
+ * Until the suburb is known: the part of a name after its last comma ("…, Mount Albert"), or
+ * nothing, so a street name never shows for a moment and then changes to the suburb.
+ */
 function guess(place: string) {
-  const last = place.split(',').pop()?.trim() ?? place;
-  return last.replace(/^Near /, '');
+  if (!place.includes(',')) return '';
+  return (place.split(',').pop()?.trim() ?? '').replace(/^Near /, '');
 }
 
 /**

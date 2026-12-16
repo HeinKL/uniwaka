@@ -3,6 +3,7 @@ import 'leaflet/dist/leaflet.css';
 import type * as L from 'leaflet';
 import { useEffect, useRef, useState } from 'react';
 
+import { PIN_SVG } from '@/components/pin-svg';
 import { useTheme } from '@/hooks/use-theme';
 
 import {
@@ -10,7 +11,6 @@ import {
   MAP_PADDING,
   pinColors,
   SELECTED_RING,
-  PIN_EMOJI,
   TILE_URL,
   type RidesMapProps,
 } from './rides-map.types';
@@ -22,6 +22,11 @@ type Leaflet = typeof L;
  * Leaflet touches `window` on import, so it is loaded lazily on the client only.
  * The public OSM tile server is fine for development; use a tile provider for production traffic.
  */
+/** A white Lucide icon for a pin, as SVG markup (the web map draws pins as HTML). */
+function pinSvg(kind: string, size: number) {
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${PIN_SVG[kind] ?? ''}</svg>`;
+}
+
 export function RidesMap({
   pins,
   selectedId,
@@ -139,7 +144,7 @@ export function RidesMap({
         className: '',
         iconSize: [size, size],
         iconAnchor: [size / 2, size / 2],
-        html: `<div style="width:${size}px;height:${size}px;border-radius:50%;background:${color};opacity:${opacity};border:${ringWidth}px solid ${ring};display:flex;align-items:center;justify-content:center;font-size:${selected ? 22 : 18}px;box-shadow:${selected ? '0 0 0 4px rgba(255,255,255,.85),0 4px 12px rgba(0,0,0,.45)' : '0 2px 6px rgba(0,0,0,.3)'};cursor:${pin.draggable ? 'grab' : 'pointer'};position:relative">${PIN_EMOJI[pin.kind]}${
+        html: `<div style="width:${size}px;height:${size}px;border-radius:50%;background:${color};opacity:${opacity};border:${ringWidth}px solid ${ring};display:flex;align-items:center;justify-content:center;font-size:${selected ? 22 : 18}px;box-shadow:${selected ? '0 0 0 4px rgba(255,255,255,.85),0 4px 12px rgba(0,0,0,.45)' : '0 2px 6px rgba(0,0,0,.3)'};cursor:${pin.draggable ? 'grab' : 'pointer'};position:relative">${pinSvg(pin.kind, selected ? 24 : 20)}${
           pin.count && pin.count > 1
             ? `<span style="position:absolute;top:-8px;right:-8px;min-width:20px;height:20px;padding:0 5px;box-sizing:border-box;border-radius:10px;background:${theme.text};color:${theme.background};border:2px solid #fff;font:700 11px/16px system-ui,sans-serif;text-align:center">${pin.count}</span>`
             : ''

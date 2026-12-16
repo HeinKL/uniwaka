@@ -1,3 +1,4 @@
+import { AppIcon, IconText, type AppIconName } from '@/components/app-icon';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useEffect, useRef, useState } from 'react';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
@@ -128,7 +129,7 @@ function RoundButton({
   badge = 0,
   onPress,
 }: {
-  icon: string;
+  icon: AppIconName;
   label: string;
   badge?: number;
   onPress: () => void;
@@ -144,20 +145,20 @@ function RoundButton({
         styles.round,
         { backgroundColor: theme.backgroundElement, opacity: pressed ? 0.7 : 1 },
       ]}>
-      <ThemedText style={styles.roundIcon}>{icon}</ThemedText>
+      <AppIcon name={icon} size={22} />
       <Badge count={badge} style={styles.roundBadge} />
     </Pressable>
   );
 }
 
-/** 💬 as a round button with the unread count, opening the ride's chat. */
+/** A chat bubble as a round button with the unread count, opening the ride's chat. */
 function MessageButton({ ride, who }: { ride: Ride; who: string }) {
   const { unreadCount } = useChat();
   const [open, setOpen] = useState(false);
   return (
     <>
       <RoundButton
-        icon="💬"
+        icon="chat"
         label={`Message ${who}`}
         badge={unreadCount(ride.id)}
         onPress={() => setOpen(true)}
@@ -184,16 +185,22 @@ export function NavBanner({ ride }: { ride: Ride }) {
         </ThemedText>
       ) : (
         <View style={styles.navRow}>
-          <ThemedText style={styles.navArrow}>{now.icon}</ThemedText>
+          <View style={styles.navArrow}>
+            <AppIcon name={now.icon} size={40} color="#ffffff" strokeWidth={2.5} />
+          </View>
           <View style={{ flex: 1 }}>
             <ThemedText style={styles.navDistance}>{metres(now.metres)}</ThemedText>
             <ThemedText style={styles.navText} numberOfLines={2}>
               {now.text}
             </ThemedText>
             {then ? (
-              <ThemedText style={styles.navThen} numberOfLines={1}>
-                Then {then.icon} {then.text}
-              </ThemedText>
+              <View style={styles.navThenRow}>
+                <ThemedText style={styles.navThen}>Then</ThemedText>
+                <AppIcon name={then.icon} size={16} color="#BFDDF8" />
+                <ThemedText style={[styles.navThen, styles.navThenText]} numberOfLines={1}>
+                  {then.text}
+                </ThemedText>
+              </View>
             ) : (
               <ThemedText style={styles.navThen} numberOfLines={1}>
                 Then arrive at {next ? next.place : 'your destination'}
@@ -233,7 +240,7 @@ export function DriverTripSheet({ ride }: { ride: Ride }) {
           <Avatar name={memberName(next.memberId)} size={48} />
         ) : (
           <View style={[styles.endIcon, { backgroundColor: theme.primarySoft }]}>
-            <ThemedText style={styles.roundIcon}>{toCampus ? '🎓' : '🏁'}</ThemedText>
+            <AppIcon name={toCampus ? 'campus' : 'flag'} size={22} themeColor="primary" />
           </View>
         )}
         <View style={{ flex: 1 }}>
@@ -253,7 +260,7 @@ export function DriverTripSheet({ ride }: { ride: Ride }) {
         </View>
         <MessageButton ride={ride} who="your riders" />
         <RoundButton
-          icon="↗"
+          icon="navigate"
           label={`Navigate to ${address ?? place} in your maps app`}
           onPress={() => Linking.openURL(directionsUrl(target))}
         />
@@ -305,15 +312,15 @@ export function RiderTripPill({ ride }: { ride: Ride }) {
   const onBoard = liveTrip(ride.id)?.doneRiders.includes(ME);
   const toCampus = ride.direction === 'toCampus';
   const text = onBoard
-    ? `🎓 Arriving ${toCampus ? CAMPUS.name : (mine?.place ?? ride.place)} about ${t(new Date(ride.departAt))}`
+    ? `Arriving ${toCampus ? CAMPUS.name : (mine?.place ?? ride.place)} about ${t(new Date(ride.departAt))}`
     : mine
-      ? `🕐 ${toCampus ? 'Pickup' : 'Drop-off'} ~${t(mine.at)} · ${mine.place}`
-      : `🕐 ${t(new Date(ride.departAt))} · ${ride.place}`;
+      ? `${toCampus ? 'Pickup' : 'Drop-off'} ~${t(mine.at)} · ${mine.place}`
+      : `${t(new Date(ride.departAt))} · ${ride.place}`;
   return (
     <View style={[styles.pill, { backgroundColor: theme.background }]}>
-      <ThemedText type="smallBold" numberOfLines={1}>
+      <IconText icon={onBoard ? 'campus' : 'clock'} type="smallBold" numberOfLines={1}>
         {text}
-      </ThemedText>
+      </IconText>
     </View>
   );
 }
@@ -413,16 +420,18 @@ const styles = StyleSheet.create({
   nav: {
     width: '100%',
     maxWidth: MaxContentWidth,
-    backgroundColor: '#0F5E3C',
+    backgroundColor: '#0A4F8F',
     borderRadius: 18,
     padding: Spacing.three,
     boxShadow: '0 6px 20px rgba(0,0,0,0.3)',
   },
   navRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
-  navArrow: { color: '#ffffff', fontSize: 40, lineHeight: 46, width: 44, textAlign: 'center' },
+  navArrow: { width: 44, alignItems: 'center' },
   navDistance: { color: '#ffffff', fontSize: 26, lineHeight: 30, fontWeight: 800 },
   navText: { color: '#ffffff', fontSize: 17, lineHeight: 22, fontWeight: 600 },
-  navThen: { color: '#BFE6D0', fontSize: 14, lineHeight: 19, marginTop: 4 },
+  navThen: { color: '#BFDDF8', fontSize: 14, lineHeight: 19 },
+  navThenRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
+  navThenText: { flexShrink: 1 },
   sheet: {
     width: '100%',
     maxWidth: MaxContentWidth,
@@ -450,7 +459,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  roundIcon: { fontSize: 20, lineHeight: 24 },
   roundBadge: { top: -4, right: -4 },
   links: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   pill: {

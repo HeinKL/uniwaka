@@ -35,7 +35,7 @@ export function WhenPicker({
     return (
       <View style={styles.row}>
         {timeOnly ? null : (
-          <Box label="Day">
+          <Box label="Day" wide>
             <DateTimePicker
               {...common}
               mode="date"
@@ -72,7 +72,7 @@ export function WhenPicker({
   return (
     <View style={styles.row}>
       {timeOnly ? null : (
-        <Box label="Day">
+        <Box label="Day" wide>
           <FieldButton text={formatPickerDay(value)} onPress={() => open('date')} />
         </Box>
       )}
@@ -83,9 +83,9 @@ export function WhenPicker({
   );
 }
 
-function Box({ label, children }: { label: string; children: ReactNode }) {
+function Box({ label, children, wide }: { label: string; children: ReactNode; wide?: boolean }) {
   return (
-    <View style={styles.box}>
+    <View style={[styles.box, wide && styles.boxWide]}>
       <ThemedText type="smallBold">{label}</ThemedText>
       <View style={styles.boxBody}>{children}</View>
     </View>
@@ -122,8 +122,13 @@ const styles = StyleSheet.create({
   },
   box: {
     flexGrow: 1,
-    flexBasis: 150,
+    flexBasis: 100,
     gap: Spacing.two,
+  },
+  // The day ("Today, Tue 15 Dec") needs more room than the time
+  boxWide: {
+    flexGrow: 2,
+    flexBasis: 185,
   },
   boxBody: {
     alignItems: 'flex-start',

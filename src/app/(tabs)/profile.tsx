@@ -11,7 +11,6 @@ import {
   Chip,
   Field,
   Icon,
-  IconCircle,
   ProgressBar,
   Row,
   SectionLabel,
@@ -56,18 +55,26 @@ export default function ProfileScreen() {
       {editing ? (
         <EditProfile profile={profile} email={email} onDone={() => setEditing(false)} />
       ) : (
-        <View style={styles.profile}>
-          <View style={{ flex: 1 }}>
-            <ThemedText style={styles.name}>{profile.name}</ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">
-              {profile.neighborhood} neighbour · usual spot {profile.routeFrom}
-            </ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">
-              {email}
-            </ThemedText>
+        <>
+          <View style={styles.profile}>
+            <Avatar name={profile.name} size={64} />
+            <View style={{ flex: 1 }}>
+              <ThemedText style={styles.name}>{profile.name}</ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">
+                {profile.neighborhood} neighbour · usual spot {profile.routeFrom}
+              </ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">
+                {email}
+              </ThemedText>
+            </View>
           </View>
-          <Avatar name={profile.name} size={60} />
-        </View>
+          <Button
+            variant="secondary"
+            icon="edit"
+            label="Edit profile"
+            onPress={() => setEditing(true)}
+          />
+        </>
       )}
 
       <SectionLabel>Your impact</SectionLabel>
@@ -88,7 +95,7 @@ export default function ProfileScreen() {
         <ProgressBar value={communityDone} max={COMMUNITY_GOAL.target} />
         <ThemedText type="small">
           {COMMUNITY_GOAL.target - communityDone} more shared rides to and from {CAMPUS.name} and we
-          hit this month’s goal 🌱 Every trip you share counts.
+          hit this month’s goal. Every trip you share counts.
         </ThemedText>
       </Card>
 
@@ -110,16 +117,6 @@ export default function ProfileScreen() {
       </View>
 
       <SectionLabel>Account</SectionLabel>
-      {editing ? null : (
-        <Row
-          first
-          left={<IconCircle icon="✏️" />}
-          title="Edit profile"
-          subtitle="Name, neighbourhood and usual spot"
-          right={<ThemedText themeColor="textSecondary">›</ThemedText>}
-          onPress={() => setEditing(true)}
-        />
-      )}
       <ThemedText type="small" themeColor="textSecondary">
         Your profile, trips and seat requests are saved securely in the Uniwaka database. Other
         members see your name and the spots you choose. Only a driver who accepts you gets your
@@ -184,9 +181,7 @@ function EditProfile({
 
   return (
     <Card style={styles.edit}>
-      <ThemedText type="smallBold" style={{ fontSize: 18 }}>
-        Edit profile
-      </ThemedText>
+      <ThemedText type="heading">Edit profile</ThemedText>
       <Field label="First name" value={name} onChangeText={setName} placeholder="e.g. Aroha" />
 
       <ThemedText type="smallBold">Neighbourhood</ThemedText>
@@ -261,7 +256,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Spacing.three,
   },
-  name: { fontSize: 28, lineHeight: 32, fontWeight: 800 },
+  name: { fontSize: 22, lineHeight: 28, fontWeight: 800, letterSpacing: -0.2 },
   editLink: {
     alignSelf: 'flex-start',
   },
@@ -283,9 +278,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   statValue: {
-    fontSize: 24,
-    lineHeight: 30,
-    fontWeight: 700,
+    fontSize: 22,
+    lineHeight: 28,
+    fontWeight: 800,
   },
   goalHeader: {
     flexDirection: 'row',

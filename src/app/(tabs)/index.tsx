@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
+import { useSheetSwipe } from '@/components/swipe-sheet';
 import Reanimated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -24,6 +25,7 @@ import {
 } from '@/components/trip-view';
 import { RideCard } from '@/components/ride-card';
 import { ModeSwitch } from '@/components/mode-switch';
+import { AppIcon, IconText, type AppIconName } from '@/components/app-icon';
 import { NotificationsBell, useHideBell } from '@/components/notifications';
 import { RidesMap } from '@/components/rides-map';
 import { useTopInset } from '@/components/screen';
@@ -35,7 +37,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Avatar, Button, Card, IconCircle, Ribbon, Row, SeatDots, Tag } from '@/components/ui';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 import { CAMPUS, DIRECTION_LABEL, endpoints, meetingPoint, routeOf } from '@/data/campus';
-import { nearbyName, usualCoord } from '@/data/places';
+import { CO2_KG_PER_KM, nearbyName, usualCoord } from '@/data/places';
 import type { Coord, Direction, Ride, RideNeed } from '@/data/types';
 import { useSuburbs } from '@/hooks/use-suburbs';
 import { useTheme } from '@/hooks/use-theme';
@@ -52,7 +54,7 @@ import {
 } from '@/store/rides';
 import { isFresh, useLive } from '@/store/live';
 import { useMode, type Mode } from '@/store/mode';
-import { formatDay, formatTime, formatTripTime } from '@/utils/format';
+import { dayInSentence, formatDay, formatTime, formatTripTime } from '@/utils/format';
 import { boundsOf } from '@/utils/geo';
 import {
   acceptedStops,
@@ -122,7 +124,7 @@ export default function HomeScreen() {
   // The live trip view (driver's trip, or a rider following their driver)
   const { sharing, liveTrip, myPosition, startTrip } = useLive();
 
-  // Home places its own 🔔 in the bottom row (lined up with the main button), so the floating one
+  // Home places its own bell in the bottom row (lined up with the main button), so the floating one
   // used on other tabs is hidden here
   useHideBell(true);
 
@@ -287,12 +289,12 @@ export default function HomeScreen() {
   const riderTripLabel = (r: Ride) => {
     const first = r.driver.name.split(' ')[0];
     const live = liveTrip(r.id);
-    if (isFresh(live, now)) return `🚗 ${first} is on the way`;
+    if (isFresh(live, now)) return `${first} is on the way`;
     if (live) {
       const mins = Math.max(2, Math.round((now - new Date(live.updatedAt).getTime()) / 60_000));
-      return `🚗 ${first} · last seen ${mins} min ago`;
+      return `${first} · last seen ${mins} min ago`;
     }
-    return `🕐 Ride with ${first} · ${formatTripTime(r)}`;
+    return `Ride with ${first} · ${formatTripTime(r)}`;
   };
 
   // Riding: drivers leaving from the same spot share one pin with a count (otherwise one would
@@ -524,12 +526,12 @@ export default function HomeScreen() {
   // The ribbon's time note: the chosen time, the driver's ride time, or any time / today
   const filterTime =
     role === 'driving' && myRide
-      ? `${formatDay(myRide.departAt)} ${t(new Date(myRide.departAt))}`
+      ? `${formatDay(myRide.departAt)}, ${t(new Date(myRide.departAt))}`
       : searchAt
-        ? `${formatDay(searchAt.toISOString())} ${t(searchAt)}`
+        ? `${formatDay(searchAt.toISOString())}, ${t(searchAt)}`
         : role === 'riding'
-          ? 'any time'
-          : 'today';
+          ? 'Any time'
+          : 'Today';
 
   const top = topInset;
   // iOS draws the page under its see-through tab bar, so leave room for it. Android's tab bar
@@ -589,7 +591,7 @@ export default function HomeScreen() {
         route={shownRoute}
         fitTo={fitTo}
         padding={mapPadding}
-        // Bottom-left, beside the centred rides button and clear of the 🔔 on the right
+        // Bottom-left, beside the centred rides button and clear of the bell on the right
         attribution={{ bottom: bottom + 2 }}
       />
 
@@ -652,7 +654,7 @@ export default function HomeScreen() {
                     setFilterOpen(false);
                     setPickingTest(true);
                   }}>
-                  {testLocation ? `🧪 Test location: ${testLocation.name}` : '🧪 Set test location'}
+                  {testLocation ? `Test location: ${testLocation.name}` : 'Set test location'}
                 </ThemedText>
                 {testLocation ? (
                   <ThemedText
@@ -677,7 +679,7 @@ export default function HomeScreen() {
             setPickingTest(false);
           }}
           onClose={() => setPickingTest(false)}
-          label="🧪 Test location"
+          label="Test location"
           direction={direction}
           showRoute={false}
           usual={usualSpotValue(profile)}
@@ -702,15 +704,16 @@ export default function HomeScreen() {
           )
         ) : selectedId === CAMPUS_PIN_ID ? (
           <InfoCard
-            title={`🎓 ${CAMPUS.fullName}`}
+            icon="campus"
+            title={CAMPUS.fullName}
             body="Every Uniwaka trip goes to or from here."
           />
         ) : selectedRider && myRide ? (
           selectedRider.accepted ? (
             <Card style={styles.shadow}>
-              <ThemedText type="smallBold">
-                🙋 {memberName(selectedRider.memberId)} · riding with you
-              </ThemedText>
+              <IconText icon="rider" type="smallBold">
+                {memberName(selectedRider.memberId)} · riding with you
+              </IconText>
               <ThemedText type="small" themeColor="textSecondary">
                 {(() => {
                   const at = planRide(routes, myRide, acceptedStops(myRide)).stops.find(
@@ -730,7 +733,8 @@ export default function HomeScreen() {
           )
         ) : selectedId === ME_PIN_ID ? (
           <InfoCard
-            title="📍 Your spot"
+            icon="pin"
+            title="Your spot"
             body={
               role === 'riding'
                 ? 'Drivers are matched if picking you up here is on their way.'
@@ -790,22 +794,12 @@ export default function HomeScreen() {
           <View style={[styles.homeSheet, { backgroundColor: theme.background }]}>
             <ThemedText style={styles.hello}>Kia ora, {profile.name.split(' ')[0]}</ThemedText>
             <Ribbon
-              from={direction === 'toCampus' ? `📍 ${myStop.place}` : `🎓 ${CAMPUS.name}`}
-              fromNote={
-                direction === 'toCampus'
-                  ? role === 'riding'
-                    ? 'your spot'
-                    : 'you start'
-                  : filterTime
-              }
-              to={direction === 'toCampus' ? `🎓 ${CAMPUS.name}` : `📍 ${myStop.place}`}
-              toNote={
-                direction === 'toCampus'
-                  ? filterTime
-                  : role === 'riding'
-                    ? 'your stop'
-                    : 'you finish'
-              }
+              from={direction === 'toCampus' ? myStop.place : CAMPUS.name}
+              fromIcon={direction === 'toCampus' ? 'pin' : 'campus'}
+              fromNote={direction === 'toCampus' ? undefined : filterTime}
+              to={direction === 'toCampus' ? CAMPUS.name : myStop.place}
+              toIcon={direction === 'toCampus' ? 'campus' : 'pin'}
+              toNote={direction === 'toCampus' ? filterTime : undefined}
               onPress={() => setFilterOpen(true)}
               onFlip={() =>
                 setFilter({ direction: direction === 'toCampus' ? 'fromCampus' : 'toCampus' })
@@ -816,7 +810,7 @@ export default function HomeScreen() {
                 <Row
                   first
                   left={<Avatar name={tripRide.driver.name} size={40} />}
-                  title={riderTripLabel(tripRide).replace(/^\S+\s/, '')}
+                  title={riderTripLabel(tripRide)}
                   subtitle={`${formatDay(tripRide.departAt)} · ${formatTripTime(tripRide)}`}
                   right={<Tag label="Open" />}
                   onPress={() =>
@@ -842,14 +836,14 @@ export default function HomeScreen() {
                     </View>
                   }
                   title={`${drivers.length} neighbour${drivers.length === 1 ? '' : 's'} driving your way`}
-                  subtitle={`Soonest ${direction === 'toCampus' ? 'gets to' : 'leaves'} ${CAMPUS.name} ${formatDay(drivers[0].departAt).toLowerCase()} ${t(new Date(drivers[0].departAt))}`}
+                  subtitle={`Soonest ${direction === 'toCampus' ? 'gets to' : 'leaves'} ${CAMPUS.name} ${dayInSentence(drivers[0].departAt)} ${t(new Date(drivers[0].departAt))}`}
                   right={<Tag label="See" />}
                   onPress={() => setSheet('rides')}
                 />
               ) : (
                 <Row
                   first
-                  left={<IconCircle icon="🙋" />}
+                  left={<IconCircle icon="rider" />}
                   title="No one driving your way yet"
                   subtitle="Ask for a lift and neighbours on your way will see you"
                   right={<Tag label="Ask" bg={theme.primary} fg={theme.primaryText} />}
@@ -861,9 +855,9 @@ export default function HomeScreen() {
                 {myRide ? (
                   <Row
                     first
-                    left={<IconCircle icon={myRide.id === tripRide?.id ? '🕐' : '🚗'} />}
+                    left={<IconCircle icon={myRide.id === tripRide?.id ? 'clock' : 'car'} />}
                     title={`${myRide.id === tripRide?.id ? 'Due now' : formatDay(myRide.departAt)} · ${formatTripTime(myRide)}`}
-                    subtitle={`From ${myRide.place} · ${acceptedStops(myRide).length} of ${myRide.seatsTotal} seats taken`}
+                    subtitle={`${myRide.direction === 'toCampus' ? 'From' : 'To'} ${myRide.place} · ${acceptedStops(myRide).length} of ${myRide.seatsTotal} seats taken`}
                     right={<Tag label="Open" />}
                     onPress={() =>
                       router.push({ pathname: '/ride/[id]', params: { id: myRide.id } })
@@ -885,16 +879,16 @@ export default function HomeScreen() {
                   ))}
                 {riders.length ? (
                   <Row
-                    left={<IconCircle icon="🙋" />}
+                    left={<IconCircle icon="rider" />}
                     title={`${riders.length} neighbour${riders.length === 1 ? '' : 's'} asking for a lift on your way`}
-                    subtitle="Tap a 🙋 on the map to offer a seat"
+                    subtitle="Tap a rider on the map to offer a seat"
                   />
                 ) : null}
                 {tripRide && tripRide.id !== myRide?.id ? (
                   // Another of my rides is due now (the search shows a different one): say which
                   <Row
                     first={!myRide}
-                    left={<IconCircle icon="🕐" />}
+                    left={<IconCircle icon="clock" />}
                     title={`Due now · ${formatTripTime(tripRide)}`}
                     subtitle={`${tripRide.direction === 'toCampus' ? 'From' : 'To'} ${tripRide.place} · ${acceptedStops(tripRide).length} of ${tripRide.seatsTotal} seats taken`}
                     right={<Tag label="Show" bg={theme.primary} fg={theme.primaryText} />}
@@ -907,7 +901,11 @@ export default function HomeScreen() {
                 {tripRide && tripRide.id === myRide?.id ? (
                   // Only under the ride it starts (the "Due now" row above). Starting shares my
                   // position; Home then shows the trip itself
-                  <Button label="▶ Start this trip" onPress={() => startTrip(tripRide.id)} />
+                  <Button
+                    icon="play"
+                    label="Start this trip"
+                    onPress={() => startTrip(tripRide.id)}
+                  />
                 ) : !myRide ? (
                   <Button
                     label="Offer a ride"
@@ -938,10 +936,12 @@ export default function HomeScreen() {
   );
 }
 
-function InfoCard({ title, body }: { title: string; body: string }) {
+function InfoCard({ icon, title, body }: { icon: AppIconName; title: string; body: string }) {
   return (
     <Card style={styles.shadow}>
-      <ThemedText type="smallBold">{title}</ThemedText>
+      <IconText icon={icon} type="smallBold">
+        {title}
+      </IconText>
       <ThemedText type="small" themeColor="textSecondary">
         {body}
       </ThemedText>
@@ -954,9 +954,9 @@ function OwnNeed({ need, onDone }: { need: RideNeed; onDone: () => void }) {
   const { from, to } = routeOf(need);
   return (
     <Card style={styles.shadow}>
-      <ThemedText type="smallBold">
-        🙋 Your request · {formatDay(need.departAt)} · {formatTripTime(need)}
-      </ThemedText>
+      <IconText icon="rider" type="smallBold">
+        Your request · {formatDay(need.departAt)} · {formatTripTime(need)}
+      </IconText>
       <ThemedText type="small">
         {from} → {to}
       </ThemedText>
@@ -993,7 +993,6 @@ function SelectedRide({ ride, rider, onBack }: { ride: Ride; rider: Stop; onBack
   const first = ride.driver.name.split(' ')[0];
   const stopAt = join.ok ? join.stop?.at : undefined;
   const toCampus = ride.direction === 'toCampus';
-  const added = join.ok ? Math.round(join.plan.totalMin - join.plan.directMin) : 0;
   const plan = planRide(routes, ride, acceptedStops(ride));
   const myAt =
     req?.status === 'accepted' ? plan.stops.find((st) => st.memberId === ME)?.at : undefined;
@@ -1002,87 +1001,125 @@ function SelectedRide({ ride, rider, onBack }: { ride: Ride; rider: Stop; onBack
     await action();
     setBusy(false);
   };
+  const [expanded, setExpanded] = useState(false);
+  const sheet = useSheetSwipe(expanded, setExpanded, onBack);
+  const given = ride.driver.ridesGiven;
+  const where = suburb(ride.spot, ride.place);
+  const riding = acceptedStops(ride).length;
+  const campusTime = `${dayInSentence(ride.departAt)} ${t(new Date(ride.departAt))}`;
+  const whenAtCampus = `${toCampus ? 'Arrives' : 'Leaves'} ${CAMPUS.name} ${campusTime}`;
   return (
     <View style={[styles.homeSheet, { backgroundColor: theme.background }]}>
-      <View style={styles.selectedNav}>
-        <Pressable accessibilityRole="button" onPress={onBack} hitSlop={8}>
-          <ThemedText type="smallBold" themeColor="textSecondary">
-            ‹ Back
-          </ThemedText>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => router.push({ pathname: '/ride/[id]', params: { id: ride.id } })}
-          hitSlop={8}>
-          <ThemedText type="smallBold" themeColor="primary">
-            Details ›
-          </ThemedText>
-        </Pressable>
-      </View>
+      {/* Swipe the handle or the header: up for details, down to fold them away or close */}
+      <GestureDetector gesture={sheet.gesture}>
+        <View style={styles.sheetTop}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={expanded ? 'Hide ride details' : 'Show ride details'}
+            onPress={sheet.toggle}
+            hitSlop={12}
+            style={styles.handleHit}>
+            <AppIcon
+              name={expanded ? 'chevron-down' : 'chevron-up'}
+              size={26}
+              themeColor="textSecondary"
+            />
+          </Pressable>
+          <View style={styles.driverHead}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`${ride.driver.name}. ${expanded ? 'Hide' : 'Show'} ride details`}
+              onPress={sheet.toggle}
+              style={styles.driverWho}>
+              <Avatar name={ride.driver.name} size={52} />
+              <View style={styles.flex1}>
+                <ThemedText type="subtitle" numberOfLines={1}>
+                  {first}
+                </ThemedText>
+                <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+                  {[
+                    where ? `${toCampus ? 'From' : 'To'} ${where}` : '',
+                    `${given} ride${given === 1 ? '' : 's'} given`,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </ThemedText>
+              </View>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close"
+              onPress={onBack}
+              hitSlop={8}
+              style={[styles.closeBtn, { backgroundColor: theme.backgroundSelected }]}>
+              <AppIcon name="close" size={18} />
+            </Pressable>
+          </View>
+        </View>
+      </GestureDetector>
 
       {req?.status === 'accepted' ? (
         <>
-          <Tag label={`✓ ${first} said yes`} bg={theme.acceptedSoft} fg={theme.accepted} />
-          <ThemedText style={styles.hello}>
+          <Tag
+            icon="check"
+            label={`${first} said yes`}
+            bg={theme.acceptedSoft}
+            fg={theme.accepted}
+          />
+          <ThemedText type="heading">
             {myAt && toCampus
               ? `Be at ${pickup.place} by ${t(new Date(myAt.getTime() - BE_EARLY_MIN * 60_000))}`
               : `You’re riding with ${first}`}
           </ThemedText>
+          <ChatButton ride={ride} />
         </>
       ) : req ? (
         <>
-          <ThemedText style={styles.hello}>Asked {first} for a seat</ThemedText>
           <View style={[styles.note, { backgroundColor: theme.requestedSoft }]}>
-            <ThemedText type="small">
-              ⏳ We’ll tell you in 🔔 as soon as {first} answers.
+            <IconText icon="hourglass">
+              Asked {first} · we’ll let you know as soon as they answer.
+            </IconText>
+          </View>
+          <View style={styles.requested}>
+            <ThemedText type="small" themeColor="textSecondary" style={styles.flex1}>
+              Free · you’ll just say thanks
             </ThemedText>
+            <Pressable
+              accessibilityRole="button"
+              disabled={busy}
+              onPress={() => run(() => cancelMyRequest(ride.id))}
+              hitSlop={8}>
+              <ThemedText type="smallBold" themeColor="danger">
+                Withdraw
+              </ThemedText>
+            </Pressable>
           </View>
         </>
-      ) : null}
-
-      <Row
-        first
-        left={<Avatar name={ride.driver.name} size={44} />}
-        title={`${first} · ${toCampus ? 'from' : 'to'} ${suburb(ride.spot, ride.place)}`}
-        subtitle={[
-          `${toCampus ? 'At' : 'Leaves'} ${CAMPUS.name} ${formatDay(ride.departAt).toLowerCase()} ${t(new Date(ride.departAt))}`,
-          stopAt ? `picks you up ~${t(stopAt)} at ${pickup.place}` : '',
-        ]
-          .filter(Boolean)
-          .join(' · ')}
-        right={
-          <View style={styles.seatsCol}>
-            <SeatDots taken={ride.seatsTotal - left} total={ride.seatsTotal} />
-            <Tag label="Free" />
-          </View>
-        }
-      />
-      {!req && join.ok ? (
-        <ThemedText type="small" themeColor="textSecondary">
-          +{added} min for {first} · {ride.driver.ridesGiven} ride
-          {ride.driver.ridesGiven === 1 ? '' : 's'} given
-        </ThemedText>
-      ) : null}
-
-      {req?.status === 'accepted' ? (
-        <ChatButton ride={ride} />
-      ) : req ? (
-        <View style={styles.requested}>
-          <ThemedText type="small" themeColor="textSecondary" style={{ flex: 1 }}>
-            Free · you’ll just say thanks
-          </ThemedText>
-          <Pressable
-            accessibilityRole="button"
-            disabled={busy}
-            onPress={() => run(() => cancelMyRequest(ride.id))}
-            hitSlop={8}>
-            <ThemedText type="smallBold" themeColor="danger">
-              Withdraw
-            </ThemedText>
-          </Pressable>
-        </View>
       ) : (
         <>
+          {/* The one thing to know: when, and where */}
+          <View style={styles.keyRow}>
+            <View style={styles.flex1}>
+              <ThemedText type="heading">
+                {stopAt ? `${toCampus ? 'Pickup' : 'Drop-off'} about ${t(stopAt)}` : whenAtCampus}
+              </ThemedText>
+              <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+                {pickup.place}
+              </ThemedText>
+              {stopAt ? (
+                <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+                  {whenAtCampus}
+                </ThemedText>
+              ) : null}
+            </View>
+            <Tag label="Free" />
+          </View>
+          <View style={styles.seatsRow}>
+            <SeatDots taken={ride.seatsTotal - left} total={ride.seatsTotal} />
+            <ThemedText type="small" themeColor="textSecondary">
+              {left} seat{left === 1 ? '' : 's'} left
+            </ThemedText>
+          </View>
           <Button
             label={
               busy
@@ -1099,12 +1136,33 @@ function SelectedRide({ ride, rider, onBack }: { ride: Ride; rider: Stop; onBack
             onPress={() => run(() => requestSeat(ride.id, pickup))}
           />
           {join.ok ? (
-            <ThemedText type="small" themeColor="textSecondary" style={styles.center}>
-              Asks close {t(join.cutoff)}, so {first} isn’t asked at the last minute.
+            <ThemedText type="caption" themeColor="textSecondary" style={styles.center}>
+              Asks close {t(join.cutoff)}
             </ThemedText>
           ) : null}
         </>
       )}
+      {expanded ? (
+        <View style={[styles.detailBox, { borderTopColor: theme.border }]}>
+          <ThemedText type="heading">Trip details</ThemedText>
+          <IconText icon="car">
+            {ride.seatsTotal} seat{ride.seatsTotal === 1 ? '' : 's'} · {riding}{' '}
+            {riding === 1 ? 'neighbour' : 'neighbours'} riding
+          </IconText>
+          {ride.repeatWeekly ? <IconText icon="repeat">Repeats every week</IconText> : null}
+          {ride.notes ? <IconText icon="chat">“{ride.notes}”</IconText> : null}
+          <IconText icon="sprout" themeColor="primary">
+            Saves about {(ride.distanceKm * CO2_KG_PER_KM).toFixed(1)} kg of CO₂ per rider
+          </IconText>
+        </View>
+      ) : null}
+      {expanded ? (
+        <Button
+          variant="secondary"
+          label="Open the full ride page"
+          onPress={() => router.push({ pathname: '/ride/[id]', params: { id: ride.id } })}
+        />
+      ) : null}
     </View>
   );
 }
@@ -1205,12 +1263,10 @@ function RideList({
         <ThemedText style={styles.hello}>No one driving your way yet</ThemedText>
         <ThemedText type="small" themeColor="textSecondary">
           Nobody {direction === 'toCampus' ? 'going to' : 'leaving'} {CAMPUS.name}
-          {riderAt
-            ? ` around ${t(new Date(riderAt))} ${formatDay(riderAt).toLowerCase()}`
-            : ''}{' '}
-          passes {rider.place}. Ask for a lift and neighbours on your way will see you.
+          {riderAt ? ` around ${t(new Date(riderAt))} ${dayInSentence(riderAt)}` : ''} passes{' '}
+          {rider.place}. Ask for a lift and neighbours on your way will see you.
         </ThemedText>
-        <Button label="🙋 Ask for a lift" onPress={ask} />
+        <Button icon="rider" label="Ask for a lift" onPress={ask} />
         <Pressable accessibilityRole="button" onPress={onToggle} style={{ alignSelf: 'center' }}>
           <ThemedText type="small" themeColor="textSecondary">
             Close
@@ -1229,9 +1285,11 @@ function RideList({
             <View style={[styles.handle, { backgroundColor: theme.backgroundSelected }]} />
             <View style={styles.listHeader}>
               <View style={{ flex: 1 }}>
-                <ThemedText style={styles.hello}>Neighbours driving your way</ThemedText>
+                <ThemedText type="subtitle" numberOfLines={1} adjustsFontSizeToFit>
+                  Neighbours driving your way
+                </ThemedText>
                 <ThemedText type="small" themeColor="textSecondary">
-                  {drivers.length} pass{drivers.length === 1 ? 'es' : ''} {rider.place} · all free
+                  {drivers.length} ride{drivers.length === 1 ? '' : 's'} pass your spot · all free
                 </ThemedText>
               </View>
               <Pressable
@@ -1243,9 +1301,7 @@ function RideList({
                   styles.closeBtn,
                   { backgroundColor: theme.backgroundSelected, opacity: pressed ? 0.7 : 1 },
                 ]}>
-                <ThemedText type="smallBold" style={styles.closeIcon}>
-                  ✕
-                </ThemedText>
+                <AppIcon name="close" size={16} />
               </Pressable>
             </View>
           </View>
@@ -1256,42 +1312,38 @@ function RideList({
               const mine = myRequest(r);
               const join = canJoin(routes, r, rider, now, seatsLeft(r));
               const stopAt = join.ok ? join.stop?.at : undefined;
-              const added = join.ok ? Math.round(join.plan.totalMin - join.plan.directMin) : 0;
-              const left = seatsLeft(r);
               return (
                 <Row
                   key={r.id}
                   first={i === 0}
                   onPress={() => onSelect(r.id)}
                   left={<Avatar name={r.driver.name} size={44} />}
-                  title={`${r.driver.name.split(' ')[0]} · ${direction === 'toCampus' ? 'from' : 'to'} ${suburb(r.spot, r.place)}`}
+                  title={withSuburb(
+                    r.driver.name.split(' ')[0],
+                    direction === 'toCampus',
+                    suburb(r.spot, r.place),
+                  )}
                   subtitle={[
-                    `${direction === 'toCampus' ? 'At' : 'Leaves'} ${CAMPUS.name} ${formatDay(r.departAt).toLowerCase()} ${t(new Date(r.departAt))}`,
                     mine
                       ? mine.status === 'accepted'
-                        ? '✓ You’re riding'
-                        : '⏳ Asked'
+                        ? 'You’re riding'
+                        : 'Asked'
                       : stopAt
-                        ? `picks you up ~${t(stopAt)}${added > 0 ? ` · +${added} min for them` : ''}`
+                        ? `${direction === 'toCampus' ? 'Pickup' : 'Drop-off'} about ${t(stopAt)}`
                         : '',
+                    `${direction === 'toCampus' ? 'Arrives' : 'Leaves'} ${CAMPUS.name} ${dayInSentence(r.departAt)} ${t(new Date(r.departAt))}`,
                   ]
                     .filter(Boolean)
-                    .join(' · ')}
-                  right={
-                    <View style={styles.seatsCol}>
-                      <SeatDots taken={r.seatsTotal - left} total={r.seatsTotal} />
-                      <Tag label="Free" />
-                    </View>
-                  }
+                    .join('\n')}
                 />
               );
             })}
           </ScrollView>
         ) : null}
         <Pressable accessibilityRole="button" onPress={ask}>
-          <ThemedText type="small" themeColor="primary">
-            None suit you? 🙋 Ask for a lift
-          </ThemedText>
+          <IconText icon="rider" themeColor="primary">
+            None suit you? Ask for a lift
+          </IconText>
         </Pressable>
       </Card>
     </Reanimated.View>
@@ -1301,6 +1353,11 @@ function RideList({
 const styles = StyleSheet.create({
   note: { borderRadius: 14, paddingHorizontal: 12, paddingVertical: 9 },
   seatsCol: { alignItems: 'flex-end', gap: 4 },
+  flex1: { flex: 1 },
+  driverHead: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  driverWho: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
+  keyRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
+  seatsRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   center: { textAlign: 'center' },
   topRow: {
     flexDirection: 'row',
@@ -1387,9 +1444,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  closeIcon: {
-    fontSize: 14,
-    lineHeight: 16,
+  detailsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  detailsLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   sheetWrap: {
     width: '100%',
@@ -1398,13 +1456,19 @@ const styles = StyleSheet.create({
   sheetTop: {
     gap: Spacing.two,
   },
+  handleHit: { alignSelf: 'stretch', alignItems: 'center', paddingVertical: 2 },
+  detailBox: {
+    gap: Spacing.two,
+    paddingTop: Spacing.three,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
   handle: {
     alignSelf: 'center',
     width: 40,
     height: 5,
     borderRadius: 3,
   },
-  // Same height as the 🔔 so the bottom row lines up
+  // Same height as the bell so the bottom row lines up
   list: {
     gap: Spacing.two,
   },
@@ -1423,3 +1487,8 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.two,
   },
 });
+
+/** "Sam · from Mount Albert", or just "Sam" while the suburb is still loading. */
+function withSuburb(name: string, toCampus: boolean, suburb: string) {
+  return suburb ? `${name} · ${toCampus ? 'from' : 'to'} ${suburb}` : name;
+}

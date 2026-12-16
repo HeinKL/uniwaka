@@ -10,6 +10,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 
+import { AppIcon, type AppIconName } from '@/components/app-icon';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing, type ThemeColor } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -39,14 +40,16 @@ export function Card({ children, style }: { children: ReactNode; style?: StylePr
 
 type ButtonProps = {
   label: string;
+  /** A Lucide icon before the label */
+  icon?: AppIconName;
   onPress: () => void;
   variant?: 'primary' | 'secondary' | 'danger';
   disabled?: boolean;
 };
 
-export function Button({ label, onPress, variant = 'primary', disabled }: ButtonProps) {
+export function Button({ label, icon, onPress, variant = 'primary', disabled }: ButtonProps) {
   const theme = useTheme();
-  // Uniwaka's look: green pill for the one main action, mint for the rest
+  // Uniwaka's look: brand-blue pill for the one main action, light blue (a tint) for the rest
   const bg =
     variant === 'primary'
       ? theme.primary
@@ -66,6 +69,7 @@ export function Button({ label, onPress, variant = 'primary', disabled }: Button
         { backgroundColor: bg, opacity: disabled ? 0.4 : pressed ? 0.75 : 1 },
         variant === 'danger' && { borderWidth: 1, borderColor: theme.danger },
       ]}>
+      {icon ? <AppIcon name={icon} size={18} color={fg} /> : null}
       <ThemedText style={[styles.buttonLabel, { color: fg }]}>{label}</ThemedText>
     </Pressable>
   );
@@ -73,10 +77,12 @@ export function Button({ label, onPress, variant = 'primary', disabled }: Button
 
 export function Chip({
   label,
+  icon,
   selected,
   onPress,
 }: {
   label: string;
+  icon?: AppIconName;
   selected?: boolean;
   onPress?: () => void;
 }) {
@@ -93,6 +99,9 @@ export function Chip({
           opacity: pressed ? 0.7 : 1,
         },
       ]}>
+      {icon ? (
+        <AppIcon name={icon} size={15} color={selected ? theme.primaryText : theme.text} />
+      ) : null}
       <ThemedText type="small" style={{ color: selected ? theme.primaryText : theme.text }}>
         {label}
       </ThemedText>
@@ -168,7 +177,7 @@ export function PillButton({ label, onPress }: { label: string; onPress: () => v
 
 export function SectionLabel({ children }: { children: string }) {
   return (
-    <ThemedText type="smallBold" themeColor="textSecondary" style={styles.sectionLabel}>
+    <ThemedText type="heading" style={styles.sectionLabel}>
       {children}
     </ThemedText>
   );
@@ -191,33 +200,43 @@ export function Badge({ count, style }: { count: number; style?: StyleProp<ViewS
 }
 
 /**
- * Uniwaka's route ribbon: every trip is a spot and Unitec joined by a green line. `from` is on
- * the left (your spot when going to Unitec, Unitec when going home).
+ * Uniwaka's route card, laid out like a ride app's pickup / drop-off pair: two stacked rows joined
+ * by a line, each a place name on one line (cut with … if long) and, on the right, a short note
+ * such as the time. `from` is the top row (your spot when going to Unitec, Unitec when going
+ * home). Pass `onFlip` for the up-down swap button.
  */
 export function Ribbon({
   from,
+  fromIcon,
   fromNote,
   to,
+  toIcon,
   toNote,
   onPress,
   onFlip,
 }: {
   from: string;
+  /** Icon before the `from` name (a pin for your spot, the campus cap for Unitec) */
+  fromIcon?: AppIconName;
   fromNote?: string;
   to: string;
+  toIcon?: AppIconName;
   toNote?: string;
   onPress?: () => void;
-  /** Shows ⇄ to swap direction */
+  /** Shows a swap button to flip direction */
   onFlip?: () => void;
 }) {
   const theme = useTheme();
-  const end = (title: string, note: string | undefined, right: boolean) => (
-    <View style={[styles.ribbonEnd, right && { alignItems: 'flex-end' }]}>
-      <ThemedText type="smallBold" numberOfLines={2} style={right && { textAlign: 'right' }}>
+  const end = (title: string, icon: AppIconName | undefined, note: string | undefined) => (
+    <View style={styles.ribbonEnd}>
+      <View style={styles.ribbonIcon}>
+        {icon ? <AppIcon name={icon} size={20} themeColor="primary" /> : null}
+      </View>
+      <ThemedText type="heading" numberOfLines={1} style={styles.ribbonName}>
         {title}
       </ThemedText>
       {note ? (
-        <ThemedText type="small" themeColor="textSecondary" numberOfLines={1} style={styles.note}>
+        <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
           {note}
         </ThemedText>
       ) : null}
@@ -231,11 +250,14 @@ export function Ribbon({
         disabled={!onPress}
         onPress={onPress}
         style={({ pressed }) => [styles.ribbonMain, pressed && { opacity: 0.7 }]}>
-        {end(from, fromNote, false)}
-        <View style={[styles.ribbonLine, { backgroundColor: theme.primary }]}>
-          <View style={[styles.ribbonDot, { backgroundColor: theme.primary }]} />
+        {end(from, fromIcon, fromNote)}
+        <View style={styles.ribbonJoin}>
+          <View style={styles.ribbonIcon}>
+            <View style={[styles.ribbonLine, { backgroundColor: theme.primary }]} />
+          </View>
+          <View style={[styles.ribbonRule, { backgroundColor: theme.border }]} />
         </View>
-        {end(to, toNote, true)}
+        {end(to, toIcon, toNote)}
       </Pressable>
       {onFlip ? (
         <Pressable
@@ -247,15 +269,15 @@ export function Ribbon({
             styles.flip,
             { backgroundColor: theme.background, opacity: pressed ? 0.7 : 1 },
           ]}>
-          <ThemedText type="smallBold">⇄</ThemedText>
+          <AppIcon name="swap" size={18} />
         </Pressable>
       ) : null}
     </View>
   );
 }
 
-/** An emoji in a mint circle, the left side of a list row. */
-export function IconCircle({ icon, size = 36 }: { icon: string; size?: number }) {
+/** An icon in a light-blue circle, the left side of a list row. */
+export function IconCircle({ icon, size = 36 }: { icon: AppIconName; size?: number }) {
   const theme = useTheme();
   return (
     <View
@@ -263,7 +285,7 @@ export function IconCircle({ icon, size = 36 }: { icon: string; size?: number })
         styles.avatar,
         { width: size, height: size, borderRadius: size / 2, backgroundColor: theme.primarySoft },
       ]}>
-      <ThemedText style={{ fontSize: size * 0.45, lineHeight: size * 0.6 }}>{icon}</ThemedText>
+      <AppIcon name={icon} size={size * 0.5} themeColor="primary" />
     </View>
   );
 }
@@ -300,7 +322,7 @@ export function Row({
       ]}>
       {left}
       <View style={{ flex: 1 }}>
-        <ThemedText type="smallBold" numberOfLines={2}>
+        <ThemedText type="bodyBold" numberOfLines={2}>
           {title}
         </ThemedText>
         {subtitle ? (
@@ -327,11 +349,24 @@ export function SeatDots({ taken, total }: { taken: number; total: number }) {
   );
 }
 
-/** A small rounded label, e.g. "Free" or a status. Defaults to Uniwaka mint and green. */
-export function Tag({ label, bg, fg }: { label: string; bg?: string; fg?: string }) {
+/** A small rounded label, e.g. "Free" or a status. Defaults to a light-blue tint with brand-blue text. */
+export function Tag({
+  label,
+  icon,
+  bg,
+  fg,
+}: {
+  label: string;
+  icon?: AppIconName;
+  bg?: string;
+  fg?: string;
+}) {
   const theme = useTheme();
   return (
     <View style={[styles.tag, { backgroundColor: bg ?? theme.primarySoft }]}>
+      {icon ? (
+        <AppIcon name={icon} size={13} color={fg ?? theme.primary} strokeWidth={2.5} />
+      ) : null}
       <ThemedText type="small" style={{ color: fg ?? theme.primary, fontWeight: 800 }}>
         {label}
       </ThemedText>
@@ -348,7 +383,7 @@ export function Segmented<T extends string>({
   style,
 }: {
   /** `badge`: a notification count shown on that option (hidden when 0) */
-  options: { value: T; label: string; badge?: number }[];
+  options: { value: T; label: string; icon?: AppIconName; badge?: number }[];
   value: T;
   onChange: (v: T) => void;
   small?: boolean;
@@ -375,6 +410,9 @@ export function Segmented<T extends string>({
               small && styles.segmentSmall,
               on && { backgroundColor: theme.primary },
             ]}>
+            {o.icon ? (
+              <AppIcon name={o.icon} size={16} color={on ? theme.primaryText : theme.text} />
+            ) : null}
             <ThemedText
               type={small ? 'small' : 'smallBold'}
               style={{ color: on ? theme.primaryText : theme.text }}>
@@ -395,16 +433,26 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
     borderRadius: 18,
     paddingVertical: 10,
-    paddingHorizontal: 12,
+    paddingLeft: 14,
+    paddingRight: 10,
   },
-  ribbonMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
-  ribbonEnd: { maxWidth: '42%' },
-  ribbonLine: { flex: 1, minWidth: 18, height: 4, borderRadius: 2 },
-  ribbonDot: { position: 'absolute', right: -3, top: -3, width: 10, height: 10, borderRadius: 5 },
-  note: { fontSize: 12, lineHeight: 16 },
+  ribbonMain: { flex: 1 },
+  ribbonEnd: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 32 },
+  ribbonIcon: { width: 20, alignItems: 'center' },
+  ribbonName: { flex: 1 },
+  ribbonJoin: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 12 },
+  ribbonLine: { width: 2, height: 12, borderRadius: 1, opacity: 0.45 },
+  ribbonRule: { flex: 1, height: StyleSheet.hairlineWidth },
   flip: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
-  tag: { borderRadius: 999, paddingHorizontal: 9, paddingVertical: 2 },
+  tag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderRadius: 999,
+    paddingHorizontal: 9,
+    paddingVertical: 2,
+  },
   segmented: {
     flexDirection: 'row',
     borderRadius: 999,
@@ -413,6 +461,9 @@ const styles = StyleSheet.create({
   },
   segment: {
     flex: 1,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 6,
     alignItems: 'center',
     paddingVertical: 10,
     borderRadius: 999,
@@ -448,6 +499,8 @@ const styles = StyleSheet.create({
   button: {
     minHeight: 50,
     borderRadius: 999,
+    flexDirection: 'row',
+    gap: 8,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: Spacing.four,
@@ -456,6 +509,9 @@ const styles = StyleSheet.create({
     fontWeight: 800,
   },
   chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 999,
@@ -489,6 +545,6 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   sectionLabel: {
-    marginTop: Spacing.two,
+    marginTop: Spacing.three,
   },
 });

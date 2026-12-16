@@ -4,6 +4,12 @@ function startOfDay(d: Date) {
   return c;
 }
 
+/** Mid-sentence: "today", "tomorrow" or "Thu, 17 Dec" (dates keep their capitals). */
+export function dayInSentence(iso: string) {
+  const day = formatDay(iso);
+  return day === 'Today' || day === 'Tomorrow' ? day.toLowerCase() : day;
+}
+
 export function formatDay(iso: string) {
   const date = new Date(iso);
   const diff = Math.round(

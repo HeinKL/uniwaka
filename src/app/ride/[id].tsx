@@ -1,3 +1,4 @@
+import { IconText } from '@/components/app-icon';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -106,9 +107,11 @@ export default function RideDetailScreen() {
           />
         ) : null}
         <Ribbon
-          from={toCampus ? `📍 ${ride.place}` : `🎓 ${CAMPUS.name}`}
+          from={toCampus ? ride.place : CAMPUS.name}
+          fromIcon={toCampus ? 'pin' : 'campus'}
           fromNote={toCampus ? (mine ? 'you start' : `${driverFirst} starts`) : 'Mt Albert'}
-          to={toCampus ? `🎓 ${CAMPUS.name}` : `📍 ${ride.place}`}
+          to={toCampus ? CAMPUS.name : ride.place}
+          toIcon={toCampus ? 'campus' : 'pin'}
           toNote={toCampus ? 'Mt Albert' : mine ? 'you finish' : `${driverFirst} finishes`}
         />
         <ThemedText type="small" themeColor="textSecondary">
@@ -122,10 +125,10 @@ export default function RideDetailScreen() {
             .join(' · ')}
         </ThemedText>
         <View style={[styles.co2, { backgroundColor: theme.primarySoft }]}>
-          <ThemedText type="small">
-            🌱 Sharing this trip saves about {(ride.distanceKm * CO2_KG_PER_KM).toFixed(1)} kg of
-            CO₂ per rider.
-          </ThemedText>
+          <IconText icon="sprout" themeColor="primary">
+            Sharing this trip saves about {(ride.distanceKm * CO2_KG_PER_KM).toFixed(1)} kg of CO₂
+            per rider.
+          </IconText>
         </View>
       </View>
 
@@ -219,7 +222,8 @@ export default function RideDetailScreen() {
         {/* The trip itself: the driver starts it; an accepted rider follows the car */}
         {!ride.cancelled && mine && (sharing === ride.id || tripDue(routes, ride, now)) ? (
           <Button
-            label={sharing === ride.id ? '🧭 Show the trip on Home' : '▶ Start trip'}
+            icon={sharing === ride.id ? 'compass' : 'play'}
+            label={sharing === ride.id ? 'Show the trip on Home' : 'Start trip'}
             onPress={async () => {
               // The trip runs on Home: start sharing (if needed), then go there in Driver view
               if (sharing !== ride.id && !(await startTrip(ride.id))) return;
@@ -233,7 +237,8 @@ export default function RideDetailScreen() {
         req?.status === 'accepted' &&
         (liveTrip(ride.id) || tripDue(routes, ride, now)) ? (
           <Button
-            label={`🚗 Follow ${driverFirst} on Home`}
+            icon="car"
+            label={`Follow ${driverFirst} on Home`}
             onPress={() => {
               setMode('riding');
               router.navigate('/');
@@ -259,7 +264,8 @@ export default function RideDetailScreen() {
           !mine && req?.status === 'accepted' ? (
             <Button
               variant="secondary"
-              label={ride.thanked ? `Thanked ${driverFirst} ✓` : `Say thanks to ${driverFirst}`}
+              icon={ride.thanked ? 'check' : undefined}
+              label={ride.thanked ? `Thanked ${driverFirst}` : `Say thanks to ${driverFirst}`}
               disabled={ride.thanked}
               onPress={() => thankDriver(ride.id)}
             />
@@ -418,7 +424,8 @@ const styles = StyleSheet.create({
   when: {
     fontSize: 22,
     lineHeight: 28,
-    fontWeight: 700,
+    fontWeight: 800,
+    letterSpacing: -0.2,
   },
   metaRow: {
     gap: Spacing.one,

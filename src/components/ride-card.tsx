@@ -26,7 +26,7 @@ export function RouteLine({
 }: {
   from: string;
   to: string;
-  /** Dot colour: green (driving) by default, rider blue for trips I'm riding on */
+  /** Dot colour: brand blue (driving) by default, rider blue for trips I'm riding on */
   color?: string;
 }) {
   const theme = useTheme();
@@ -67,7 +67,7 @@ export function riderLook(status: RiderStatus, theme: Theme, opts: { seatsLeft?:
     }
     case 'requested':
       return {
-        label: '⏳ Waiting…',
+        label: 'Waiting…',
         badge: { bg: theme.requested, fg: theme.requestedText },
         card: {
           borderWidth: 1.5,
@@ -78,7 +78,7 @@ export function riderLook(status: RiderStatus, theme: Theme, opts: { seatsLeft?:
       };
     case 'accepted':
       return {
-        label: '✓ You’re riding',
+        label: 'You’re riding',
         badge: { bg: theme.accepted, fg: theme.acceptedText },
         card: {
           borderWidth: 1.5,
@@ -89,7 +89,7 @@ export function riderLook(status: RiderStatus, theme: Theme, opts: { seatsLeft?:
       };
     case 'closed':
       return {
-        label: '⌛ No answer',
+        label: 'No answer',
         badge: grey,
         card: { opacity: 0.75 },
         accent: theme.textSecondary,
@@ -97,7 +97,7 @@ export function riderLook(status: RiderStatus, theme: Theme, opts: { seatsLeft?:
     case 'full':
       return { label: 'Full', badge: grey, card: { opacity: 0.75 }, accent: theme.textSecondary };
     case 'completed':
-      return { label: '✓ Rode', badge: grey, card: {}, accent: theme.textSecondary };
+      return { label: 'Rode', badge: grey, card: {}, accent: theme.textSecondary };
     case 'cancelled':
       return {
         label: 'Cancelled by driver',
@@ -116,7 +116,7 @@ export function RideCard({ ride }: { ride: Ride }) {
   const mine = myRequest(ride);
   const pendingForMe = ride.requests.filter((r) => r.status === 'pending').length;
 
-  // My own ride: green, with requests / seats filled. Anyone else's: my rider status in blue / grey.
+  // My own ride: brand blue, with requests / seats filled. Anyone else's: my rider status in blue / grey.
   const driving = isMyRide(ride);
   const status = driving ? null : riderStatus(routes, ride, now);
   const look = status ? riderLook(status, theme, { seatsLeft: left }) : null;
@@ -140,7 +140,7 @@ export function RideCard({ ride }: { ride: Ride }) {
             look?.card,
           ]}>
           <View style={styles.topRow}>
-            <ThemedText type="smallBold">
+            <ThemedText type="bodyBold">
               {formatDay(ride.departAt)} · {formatTripTime(ride)}
             </ThemedText>
             <View style={[styles.badge, { backgroundColor: badge.bg }]}>
@@ -174,7 +174,9 @@ export function RideCard({ ride }: { ride: Ride }) {
               themeColor="textSecondary"
               numberOfLines={1}
               style={styles.place}>
-              {ride.direction === 'toCampus' ? 'from' : 'to'} {suburb(ride.spot, ride.place)}
+              {suburb(ride.spot, ride.place)
+                ? `${ride.direction === 'toCampus' ? 'from' : 'to'} ${suburb(ride.spot, ride.place)}`
+                : ' '}
             </ThemedText>
             {ride.repeatWeekly ? (
               <ThemedText type="small" themeColor="textSecondary">
@@ -196,6 +198,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    flexWrap: 'wrap',
     gap: Spacing.two,
   },
   badge: {

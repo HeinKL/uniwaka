@@ -1,3 +1,4 @@
+import { AppIcon, type AppIconName } from '@/components/app-icon';
 import { router } from 'expo-router';
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import {
@@ -39,7 +40,7 @@ const subscribeBell = (l: () => void) => {
   };
 };
 
-/** Hide the 🔔 button while `hidden` is true (and while the calling screen is mounted). */
+/** Hide the bell button while `hidden` is true (and while the calling screen is mounted). */
 export function useHideBell(hidden: boolean) {
   useEffect(() => {
     if (!hidden) return;
@@ -56,11 +57,11 @@ const byDate = (a: { departAt: string }, b: { departAt: string }) =>
   a.departAt.localeCompare(b.departAt);
 
 /**
- * The app-wide 🔔 button: same bottom-right spot on every tab, with a red count of requests
+ * The app-wide bell button: same bottom-right spot on every tab, with a red count of requests
  * waiting for my answer. It's the only place that count appears. Tapping it opens the
  * notifications panel over the current page.
  */
-/** The 🔔 button and its panel. Place it anywhere; `NotificationsButton` floats it on the tabs. */
+/** The bell button and its panel. Place it anywhere; `NotificationsButton` floats it on the tabs. */
 export function NotificationsBell() {
   const theme = useTheme();
   const { rides, now, routes, getRide } = useRides();
@@ -83,7 +84,7 @@ export function NotificationsBell() {
           styles.bell,
           { backgroundColor: theme.backgroundElement, opacity: pressed ? 0.8 : 1 },
         ]}>
-        <ThemedText style={styles.bellIcon}>🔔</ThemedText>
+        <AppIcon name="bell" size={24} />
         <Badge count={count} style={styles.bellBadge} />
       </Pressable>
       {open ? (
@@ -100,11 +101,11 @@ export function NotificationsBell() {
   );
 }
 
-/** Size of the 🔔 button, so screens can line other buttons up with it. */
+/** Size of the bell button, so screens can line other buttons up with it. */
 export const BELL_SIZE = 52;
 
 /**
- * The app-wide 🔔: floats bottom-right on every tab. Home hides it (`useHideBell`) and places
+ * The app-wide bell: floats bottom-right on every tab. Home hides it (`useHideBell`) and places
  * its own `NotificationsBell` in its bottom row, so it lines up with Home's main button.
  */
 export function NotificationsButton() {
@@ -180,14 +181,14 @@ function NotificationsPanel({
         label: 'Cancelled',
         detail: `${first} can’t drive. Tap to find another ride.`,
       };
-    if (req.status === 'accepted') return { ...base, label: '✓ Accepted', detail: pickup };
+    if (req.status === 'accepted') return { ...base, label: 'Accepted', detail: pickup };
     if (status === 'closed')
       return {
         ...base,
         label: 'No answer',
         detail: `${first} didn’t answer in time. Try another ride.`,
       };
-    return { ...base, label: '⏳ Waiting', detail: `Waiting for ${first} to say yes. ${pickup}` };
+    return { ...base, label: 'Waiting', detail: `Waiting for ${first} to say yes. ${pickup}` };
   };
 
   // The backdrop fades and the panel slides up (and back down on close) as two separate motions
@@ -277,7 +278,7 @@ function NotificationsPanel({
                         styles.closeBtn,
                         { backgroundColor: theme.backgroundElement, opacity: pressed ? 0.7 : 1 },
                       ]}>
-                      <ThemedText type="smallBold">✕</ThemedText>
+                      <AppIcon name="close" size={16} />
                     </Pressable>
                   </View>
                 </View>
@@ -286,7 +287,7 @@ function NotificationsPanel({
               <ScrollView contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
                 {toAnswer.length === 0 && mySeats.length === 0 && chats.length === 0 ? (
                   <View style={styles.empty}>
-                    <ThemedText style={styles.emptyIcon}>🔔</ThemedText>
+                    <AppIcon name="bell" size={36} themeColor="textSecondary" />
                     <ThemedText type="small" themeColor="textSecondary" style={styles.center}>
                       New messages, people asking to join your rides, and answers to your own
                       requests show up here.
@@ -310,7 +311,7 @@ function NotificationsPanel({
                           <Row
                             key={r.id}
                             first={i === 0}
-                            icon="💬"
+                            icon="chat"
                             tone={{ bg: theme.primarySoft, fg: theme.primary }}
                             title={`${from}${n > 1 ? ` · ${n} new` : ''}`}
                             lines={[
@@ -394,7 +395,7 @@ function Row({
   onPress,
 }: {
   first: boolean;
-  icon?: string;
+  icon?: AppIconName;
   label?: string;
   tone: { bg: string; fg: string };
   title: string;
@@ -413,7 +414,7 @@ function Row({
       ]}>
       {icon ? (
         <View style={[styles.rowIcon, { backgroundColor: tone.bg }]}>
-          <ThemedText style={{ color: tone.fg, fontWeight: 700 }}>{icon}</ThemedText>
+          <AppIcon name={icon} size={18} color={tone.fg} />
         </View>
       ) : null}
       <View style={styles.rowText}>
@@ -439,9 +440,7 @@ function Row({
           </ThemedText>
         ))}
       </View>
-      <ThemedText type="small" themeColor="textSecondary">
-        ›
-      </ThemedText>
+      <AppIcon name="next" size={18} themeColor="textSecondary" />
     </Pressable>
   );
 }
@@ -470,9 +469,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     boxShadow: '0 4px 16px rgba(0,0,0,0.18)',
-  },
-  bellIcon: {
-    fontSize: 22,
   },
   bellBadge: {
     top: -4,
@@ -530,9 +526,10 @@ const styles = StyleSheet.create({
     paddingBottom: Spacing.three,
   },
   title: {
-    fontSize: 20,
-    lineHeight: 26,
-    fontWeight: 700,
+    fontSize: 22,
+    lineHeight: 28,
+    fontWeight: 800,
+    letterSpacing: -0.2,
   },
   closeBtn: {
     width: 32,
@@ -582,10 +579,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Spacing.two,
     paddingVertical: Spacing.five,
-  },
-  emptyIcon: {
-    fontSize: 32,
-    lineHeight: 40,
   },
   center: {
     textAlign: 'center',

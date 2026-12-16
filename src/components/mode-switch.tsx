@@ -9,7 +9,7 @@ export const MODE_SWITCH_WIDTH = 220;
 
 /**
  * The app-wide Rider | Driver switch. Sits top-left on Home, Trips and Profile. It never shows a
- * count: waiting requests are counted on the 🔔 notifications button only.
+ * count: waiting requests are counted on the bell notifications button only.
  */
 export function ModeSwitch({
   floating,
@@ -25,8 +25,8 @@ export function ModeSwitch({
   return (
     <Segmented
       options={[
-        { value: 'riding', label: '🙋 Rider' },
-        { value: 'driving', label: '🚗 Driver' },
+        { value: 'riding', label: 'Rider', icon: 'rider' },
+        { value: 'driving', label: 'Driver', icon: 'car' },
       ]}
       value={mode}
       onChange={(m) => {

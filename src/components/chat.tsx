@@ -1,3 +1,4 @@
+import { AppIcon } from '@/components/app-icon';
 import { useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -37,7 +38,7 @@ function chatTitle(ride: Ride, name: (id: string) => string) {
 }
 
 /**
- * "💬 Message …" button with an unread count. Shown only once the driver has accepted the rider
+ * "Message …" button with an unread count. Shown only once the driver has accepted the rider
  * (the chat is for the matched driver and riders); renders nothing otherwise.
  */
 export function ChatButton({ ride }: { ride: Ride }) {
@@ -47,12 +48,12 @@ export function ChatButton({ ride }: { ride: Ride }) {
   if (!canChat(ride)) return null;
   const unread = unreadCount(ride.id);
   const label = isMyRide(ride)
-    ? chatTitle(ride, memberName).replace('Chat with', '💬 Message')
-    : `💬 Message ${first(ride.driver.name)}`;
+    ? chatTitle(ride, memberName).replace('Chat with', 'Message')
+    : `Message ${first(ride.driver.name)}`;
   return (
     <>
       <View>
-        <Button variant="secondary" label={label} onPress={() => setOpen(true)} />
+        <Button variant="secondary" icon="chat" label={label} onPress={() => setOpen(true)} />
         <Badge count={unread} style={styles.buttonBadge} />
       </View>
       {open ? <ChatSheet ride={ride} onClose={() => setOpen(false)} /> : null}
@@ -155,7 +156,7 @@ export function ChatSheet({ ride, onClose }: { ride: Ride; onClose: () => void }
                       styles.closeBtn,
                       { backgroundColor: theme.backgroundElement, opacity: pressed ? 0.7 : 1 },
                     ]}>
-                    <ThemedText type="smallBold">✕</ThemedText>
+                    <AppIcon name="close" size={16} />
                   </Pressable>
                 </View>
               </View>
@@ -169,7 +170,7 @@ export function ChatSheet({ ride, onClose }: { ride: Ride; onClose: () => void }
               onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: false })}>
               {messages.length === 0 ? (
                 <View style={styles.empty}>
-                  <ThemedText style={styles.emptyIcon}>💬</ThemedText>
+                  <AppIcon name="chat" size={36} themeColor="textSecondary" />
                   <ThemedText type="small" themeColor="textSecondary" style={styles.center}>
                     Say hi and sort out the details, like where exactly to wait. Everyone on this
                     ride can read the chat.
@@ -293,7 +294,7 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
     paddingBottom: Spacing.two,
   },
-  title: { fontSize: 20, lineHeight: 26, fontWeight: 700 },
+  title: { fontSize: 22, lineHeight: 28, fontWeight: 800, letterSpacing: -0.2 },
   closeBtn: {
     width: 32,
     height: 32,
@@ -311,7 +312,6 @@ const styles = StyleSheet.create({
   bubble: { borderRadius: 18, paddingHorizontal: 14, paddingVertical: 8 },
   time: { fontSize: 11, lineHeight: 14, marginHorizontal: Spacing.two, marginTop: 2 },
   empty: { alignItems: 'center', gap: Spacing.two, paddingVertical: Spacing.five },
-  emptyIcon: { fontSize: 32, lineHeight: 40 },
   center: { textAlign: 'center', alignSelf: 'center', maxWidth: 320 },
   composer: { flexDirection: 'row', alignItems: 'flex-end', gap: Spacing.two },
   input: {

@@ -1,3 +1,4 @@
+import { IconText } from '@/components/app-icon';
 import { useEffect, useState } from 'react';
 import { Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
 
@@ -38,7 +39,9 @@ export function PickupAddress({ place, spot }: { place: string; spot: Coord }) {
   return (
     <View style={styles.row}>
       <View style={{ flex: 1 }}>
-        <ThemedText type="smallBold">📍 {place}</ThemedText>
+        <IconText icon="pin" type="smallBold">
+          {place}
+        </IconText>
         {address === undefined ? (
           <ThemedText type="small" themeColor="textSecondary">
             Finding the street address…

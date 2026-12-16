@@ -1,3 +1,4 @@
+import type { AppIconName } from '@/components/app-icon';
 import type { Coord } from '@/data/types';
 
 import { distanceKm } from './geo';
@@ -164,8 +165,8 @@ export const getRoutes = () => snapshot;
 export type DirectionStep = {
   /** "Turn left onto New North Road" */
   text: string;
-  /** Arrow for the turn: ↑ ↰ ↱ ⤺ ⟲ … */
-  icon: string;
+  /** Icon for the turn, drawn by `AppIcon` */
+  icon: AppIconName;
   /** Metres until the next step */
   metres: number;
 };
@@ -185,15 +186,15 @@ type OsrmStep = {
   maneuver: { type: string; modifier?: string; exit?: number };
 };
 
-const ARROWS: Record<string, string> = {
-  left: '↰',
-  'slight left': '↖',
-  'sharp left': '↰',
-  right: '↱',
-  'slight right': '↗',
-  'sharp right': '↱',
-  straight: '↑',
-  uturn: '⤺',
+const ARROWS: Record<string, AppIconName> = {
+  left: 'turn-left',
+  'slight left': 'turn-slight-left',
+  'sharp left': 'turn-left',
+  right: 'turn-right',
+  'slight right': 'turn-slight-right',
+  'sharp right': 'turn-right',
+  straight: 'turn-straight',
+  uturn: 'turn-around',
 };
 
 function stepText({ name, maneuver: m }: OsrmStep) {
@@ -262,7 +263,9 @@ export async function fetchDirections(from: Coord, to: Coord): Promise<Direction
       .map((s) => ({
         text: stepText(s),
         icon:
-          s.maneuver.type === 'arrive' ? '🏁' : (ARROWS[s.maneuver.modifier ?? 'straight'] ?? '↑'),
+          s.maneuver.type === 'arrive'
+            ? 'turn-arrive'
+            : (ARROWS[s.maneuver.modifier ?? 'straight'] ?? 'turn-straight'),
         metres: s.distance,
       })),
   };

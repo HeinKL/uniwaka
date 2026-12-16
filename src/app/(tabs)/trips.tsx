@@ -1,3 +1,4 @@
+import { IconText } from '@/components/app-icon';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, Share, StyleSheet, View } from 'react-native';
@@ -157,9 +158,9 @@ export default function TripsScreen() {
           ))}
           {dayRepeats.map((ride) => (
             <View key={`repeat-${ride.id}`} style={styles.pastItem}>
-              <ThemedText type="small" themeColor="textSecondary">
-                ↻ Your weekly ride, posted for {formatDay(ride.departAt)}
-              </ThemedText>
+              <IconText icon="repeat" themeColor="textSecondary">
+                Your weekly ride, posted for {formatDay(ride.departAt)}
+              </IconText>
               <RideCard ride={ride} />
             </View>
           ))}
@@ -229,7 +230,7 @@ export default function TripsScreen() {
                 <Row
                   key={ride.id}
                   first={i === 0}
-                  left={<IconCircle icon="🚗" />}
+                  left={<IconCircle icon="car" />}
                   title={`${from} → ${to}`}
                   subtitle={`${formatDay(ride.departAt)} · ${mine ? 'you drove' : `with ${first}`}`}
                   onPress={() => router.push({ pathname: '/ride/[id]', params: { id: ride.id } })}
@@ -254,9 +255,9 @@ export default function TripsScreen() {
                         <Tag label="Post again" />
                       </Pressable>
                     ) : ride.thanked ? (
-                      <ThemedText type="small" themeColor="textSecondary">
-                        Thanked ✓
-                      </ThemedText>
+                      <IconText icon="check" themeColor="textSecondary">
+                        Thanked
+                      </IconText>
                     ) : (
                       <Pressable accessibilityRole="button" onPress={() => thankDriver(ride.id)}>
                         <Tag label="Say thanks" bg={theme.primary} fg={theme.primaryText} />
@@ -278,9 +279,9 @@ function NeedCard({ need }: { need: RideNeed }) {
   return (
     // Dashed rider blue: an open request, not a confirmed seat yet
     <Card style={{ borderWidth: 1.5, borderStyle: 'dashed', borderColor: theme.rider }}>
-      <ThemedText type="smallBold">
-        🙋 Looking for a lift · {formatDay(need.departAt)} · {formatTripTime(need)}
-      </ThemedText>
+      <IconText icon="rider" type="smallBold">
+        Looking for a lift · {formatDay(need.departAt)} · {formatTripTime(need)}
+      </IconText>
       <ThemedText type="small" themeColor="textSecondary">
         {routeOf(need).from} → {routeOf(need).to}
       </ThemedText>
@@ -308,7 +309,7 @@ function SeatsFilling({ ride }: { ride: Ride }) {
   return (
     <Card>
       <View style={styles.fillHeader}>
-        <ThemedText type="smallBold">Your ride · {formatDay(ride.departAt)}</ThemedText>
+        <ThemedText type="heading">Your ride · {formatDay(ride.departAt)}</ThemedText>
         <ThemedText type="smallBold" themeColor="primary">
           {filled} / {ride.seatsTotal} seats filled
         </ThemedText>
@@ -341,7 +342,7 @@ function Empty({
 }) {
   return (
     <Card style={styles.empty}>
-      <ThemedText type="smallBold">{title}</ThemedText>
+      <ThemedText type="heading">{title}</ThemedText>
       <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'center' }}>
         {body}
       </ThemedText>
@@ -352,7 +353,7 @@ function Empty({
 
 const styles = StyleSheet.create({
   next: { borderRadius: 20, padding: Spacing.three, gap: 4 },
-  nextTitle: { fontSize: 19, lineHeight: 24, fontWeight: 800 },
+  nextTitle: { fontSize: 22, lineHeight: 28, fontWeight: 800, letterSpacing: -0.2 },
   tabs: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -373,7 +374,7 @@ const styles = StyleSheet.create({
   },
 });
 
-/** The next trip as one green card at the top of Trips, like a boarding pass. */
+/** The next trip as one blue card at the top of Trips, like a boarding pass. */
 function NextTrip({ ride }: { ride: Ride }) {
   const theme = useTheme();
   const mine = isMyRide(ride);

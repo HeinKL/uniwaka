@@ -1,3 +1,4 @@
+import { AppIcon } from '@/components/app-icon';
 import { useEffect, useState } from 'react';
 import {
   Animated,
@@ -136,7 +137,7 @@ export function ReportSheet({
                         styles.closeBtn,
                         { backgroundColor: theme.backgroundElement, opacity: pressed ? 0.7 : 1 },
                       ]}>
-                      <ThemedText type="smallBold">✕</ThemedText>
+                      <AppIcon name="close" size={16} />
                     </Pressable>
                   </View>
                 </View>
@@ -262,7 +263,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingBottom: Spacing.three,
   },
-  title: { fontSize: 20, lineHeight: 26, fontWeight: 700 },
+  title: { fontSize: 22, lineHeight: 28, fontWeight: 800, letterSpacing: -0.2 },
   closeBtn: {
     width: 32,
     height: 32,

@@ -1,3 +1,4 @@
+import { IconText } from '@/components/app-icon';
 import { useState, type ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -148,14 +149,14 @@ export function FilterPage({
       : `Leave ${CAMPUS.name}`;
 
   return (
-    <Modal visible animationType="slide" onRequestClose={onClose}>
+    <Modal visible animationType="slide" statusBarTranslucent onRequestClose={onClose}>
       {/* A Modal needs its own gesture root (Android), for the spot picker's map */}
       <GestureHandlerRootView style={[styles.fill, { backgroundColor: theme.background }]}>
         <View style={[styles.header, { paddingTop: insets.top + Spacing.two }]}>
           <Pressable accessibilityRole="button" onPress={onClose} hitSlop={8} style={styles.side}>
-            <ThemedText type="smallBold" themeColor="primary">
-              ‹ Back
-            </ThemedText>
+            <IconText icon="back" type="smallBold" themeColor="primary" iconSize={18}>
+              Back
+            </IconText>
           </Pressable>
           <ThemedText style={styles.title}>When are you going?</ThemedText>
           <Pressable
@@ -174,12 +175,12 @@ export function FilterPage({
           {/* The trip as a ribbon: Unitec is always one end, so only the spot and time are asked */}
           <View style={styles.section}>
             <Ribbon
-              from={toCampus ? `📍 ${placeOf(draft)}` : `🎓 ${CAMPUS.name}`}
-              fromNote={
-                toCampus ? (myRide ? 'tap to move your start' : 'tap to change') : 'Mt Albert'
-              }
-              to={toCampus ? `🎓 ${CAMPUS.name}` : `📍 ${placeOf(draft)}`}
-              toNote={toCampus ? 'Mt Albert' : myRide ? 'tap to move your end' : 'tap to change'}
+              from={toCampus ? placeOf(draft) : CAMPUS.name}
+              fromIcon={toCampus ? 'pin' : 'campus'}
+              fromNote={toCampus ? (myRide ? 'Move start' : 'Change') : 'Mt Albert'}
+              to={toCampus ? CAMPUS.name : placeOf(draft)}
+              toIcon={toCampus ? 'campus' : 'pin'}
+              toNote={toCampus ? 'Mt Albert' : myRide ? 'Move end' : 'Change'}
               onPress={moving ? undefined : () => setPickingSpot(true)}
             />
             <View style={styles.chipRow}>
@@ -202,7 +203,7 @@ export function FilterPage({
           </View>
 
           <View style={styles.section}>
-            <ThemedText type="smallBold">{timeLabel}</ThemedText>
+            <ThemedText type="heading">{timeLabel}</ThemedText>
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
@@ -316,9 +317,9 @@ const styles = StyleSheet.create({
     maxWidth: MaxContentWidth,
     alignSelf: 'center',
     padding: Spacing.three,
-    gap: Spacing.four,
+    gap: Spacing.five,
   },
-  section: { gap: Spacing.two },
+  section: { gap: Spacing.three },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

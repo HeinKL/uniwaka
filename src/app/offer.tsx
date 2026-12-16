@@ -253,7 +253,8 @@ export default function OfferRideScreen() {
         {(['toCampus', 'fromCampus'] as const).map((d) => (
           <Chip
             key={d}
-            label={`🎓 ${DIRECTION_LABEL[d]}`}
+            icon="campus"
+            label={DIRECTION_LABEL[d]}
             selected={direction === d}
             onPress={() => setDirection(d)}
           />
@@ -265,7 +266,7 @@ export default function OfferRideScreen() {
         value={place ? { place, pinned } : null}
         fallback={location.center}
         onPress={() => setPicking(true)}
-        hint={toCampus ? `→ ${CAMPUS.fullName}` : `${CAMPUS.fullName} →`}
+        hint={toCampus ? `→ ${CAMPUS.fullName}` : `${CAMPUS.fullName}\u00A0→`}
       />
 
       {picking && (

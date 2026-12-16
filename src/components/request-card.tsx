@@ -1,3 +1,4 @@
+import { AppIcon, IconText } from '@/components/app-icon';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -86,15 +87,15 @@ export function RequestCard({ ride, withRide, compact, showExpired, only }: Prop
             <ThemedText type="smallBold">{first} asks for a seat</ThemedText>
             {p.stop ? (
               <>
-                <ThemedText type="small">
-                  📍 {ride.direction === 'toCampus' ? 'Pick up at' : 'Drop off at'} {p.stop.place}
-                </ThemedText>
-                <ThemedText type="small">
-                  🕐 Adds {mins(p.addedMin)} min · {newTimes(ride, base, p.plan)}
-                </ThemedText>
+                <IconText icon="pin">
+                  {ride.direction === 'toCampus' ? 'Pick up at' : 'Drop off at'} {p.stop.place}
+                </IconText>
+                <IconText icon="clock">
+                  Adds {mins(p.addedMin)} min · {newTimes(ride, base, p.plan)}
+                </IconText>
               </>
             ) : (
-              <ThemedText type="small">📍 Meets you at your spot</ThemedText>
+              <IconText icon="pin">Meets you at your spot</IconText>
             )}
             <ThemedText type="small" themeColor="textSecondary">
               {memberName(q.memberId)} · {together(ridesTogether(q.memberId))}
@@ -114,9 +115,9 @@ export function RequestCard({ ride, withRide, compact, showExpired, only }: Prop
 
         {isAccepting ? (
           <View style={[styles.done, { backgroundColor: theme.primarySoft }]}>
-            <ThemedText type="smallBold" themeColor="primary">
-              ✓ {first} is joining
-            </ThemedText>
+            <IconText icon="check" type="smallBold" themeColor="primary">
+              {first} is joining
+            </IconText>
             <Pressable
               accessibilityRole="button"
               onPress={() => undoAccept(ride.id, [q.memberId])}
@@ -130,7 +131,9 @@ export function RequestCard({ ride, withRide, compact, showExpired, only }: Prop
           <View style={styles.actions}>
             <View style={{ flex: 1 }}>
               <Button
-                label={left > 0 ? (late ? 'Yes, anyway' : `Yes, pick up ${first}`) : 'No seats left'}
+                label={
+                  left > 0 ? (late ? 'Yes, anyway' : `Yes, pick up ${first}`) : 'No seats left'
+                }
                 disabled={left <= 0}
                 onPress={() => acceptWithUndo(ride.id, [q.memberId])}
               />
@@ -157,9 +160,9 @@ export function RequestCard({ ride, withRide, compact, showExpired, only }: Prop
     <Card style={styles.card}>
       {withRide || compact ? (
         <View>
-          <ThemedText type="smallBold" themeColor={compact ? 'primary' : 'text'}>
-            🚗 Your ride · {formatDay(ride.departAt)} · {formatTripTime(ride)}
-          </ThemedText>
+          <IconText icon="car" type="smallBold" themeColor={compact ? 'primary' : 'text'}>
+            Your ride · {formatDay(ride.departAt)} · {formatTripTime(ride)}
+          </IconText>
           <ThemedText type="small" themeColor="textSecondary">
             {routeOf(ride).from} → {routeOf(ride).to}
           </ThemedText>
@@ -187,9 +190,12 @@ export function RequestCard({ ride, withRide, compact, showExpired, only }: Prop
         <Pressable
           accessibilityRole="button"
           onPress={() => router.push({ pathname: '/ride/[id]', params: { id: ride.id } })}>
-          <ThemedText type="smallBold" themeColor="primary">
-            +{fresh.length - 1} more request{fresh.length - 1 === 1 ? '' : 's'} ›
-          </ThemedText>
+          <View style={styles.moreLink}>
+            <ThemedText type="smallBold" themeColor="primary">
+              +{fresh.length - 1} more request{fresh.length - 1 === 1 ? '' : 's'}
+            </ThemedText>
+            <AppIcon name="next" size={18} themeColor="primary" />
+          </View>
         </Pressable>
       ) : null}
     </Card>
@@ -197,6 +203,10 @@ export function RequestCard({ ride, withRide, compact, showExpired, only }: Prop
 }
 
 const styles = StyleSheet.create({
+  moreLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
   card: {
     gap: Spacing.three,
   },

@@ -130,9 +130,10 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   headline: {
-    fontSize: 30,
-    lineHeight: 36,
-    fontWeight: 700,
+    fontSize: 32,
+    lineHeight: 38,
+    fontWeight: 800,
+    letterSpacing: -0.4,
   },
   row: {
     flexDirection: 'row',
