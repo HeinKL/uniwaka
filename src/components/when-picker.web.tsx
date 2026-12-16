@@ -18,6 +18,7 @@ export function WhenPicker({
   minimumDate,
   maximumDate,
   timeLabel,
+  timeOnly,
 }: WhenPickerProps) {
   const theme = useTheme();
   const input: CSSProperties = {
@@ -35,21 +36,23 @@ export function WhenPicker({
 
   return (
     <View style={styles.row}>
-      <View style={styles.box}>
-        <ThemedText type="smallBold">Day</ThemedText>
-        <input
-          type="date"
-          aria-label="Day"
-          style={input}
-          value={toDateInput(value)}
-          min={toDateInput(minimumDate)}
-          max={toDateInput(maximumDate)}
-          onChange={(e) => {
-            const [y, m, d] = e.target.value.split('-').map(Number);
-            if (y && m && d) onChange(withDate(value, new Date(y, m - 1, d)));
-          }}
-        />
-      </View>
+      {timeOnly ? null : (
+        <View style={styles.box}>
+          <ThemedText type="smallBold">Day</ThemedText>
+          <input
+            type="date"
+            aria-label="Day"
+            style={input}
+            value={toDateInput(value)}
+            min={toDateInput(minimumDate)}
+            max={toDateInput(maximumDate)}
+            onChange={(e) => {
+              const [y, m, d] = e.target.value.split('-').map(Number);
+              if (y && m && d) onChange(withDate(value, new Date(y, m - 1, d)));
+            }}
+          />
+        </View>
+      )}
       <View style={styles.box}>
         <ThemedText type="smallBold">{timeLabel}</ThemedText>
         <input

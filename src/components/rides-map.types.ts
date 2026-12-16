@@ -1,3 +1,4 @@
+import type { AppIconName } from '@/components/app-icon';
 import type { Coord } from '@/data/types';
 
 export type MapPin = {
@@ -19,6 +20,8 @@ export type MapPin = {
    * solid blue (accepted), faded grey (closed / full).
    */
   status?: 'available' | 'requested' | 'accepted' | 'closed' | 'full' | 'completed' | 'cancelled';
+  /** Several rides start at this same spot: shown as a number on the pin */
+  count?: number;
 };
 
 export type MapPadding = { top: number; bottom: number; left: number; right: number };
@@ -38,13 +41,14 @@ export type RidesMapProps = {
   /** Space to keep clear when framing `fitTo`. Defaults to Home's overlay cards. */
   padding?: MapPadding;
   /**
-   * Where the "© OpenStreetMap contributors" credit sits on phones (web's Leaflet shows its own).
-   * Give `bottom` or `top` so it stays clear of the screen's own cards and buttons.
+   * Where the map's credit sits, clear of the screen's own cards. Phones show the Google / Apple
+   * logo at the bottom left themselves (adding mapPadding would skew fitting the pins), so this
+   * is currently unused there; web's Leaflet shows its own credit.
    */
   attribution?: { top?: number; bottom?: number };
 };
 
-/** The same OpenStreetMap tiles on every platform (fair use only: swap for a tile provider at launch). */
+/** OpenStreetMap tiles for the web map (fair use only: swap for a tile provider at launch). Phones use their built-in map. */
 export const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 
 /** Fill and ring colours for a pin (theme colours passed in). */
@@ -61,7 +65,7 @@ type PinTheme = {
 
 /**
  * Fill, ring and opacity for a pin. Driver pins in Rider view take their trip status colour
- * (the same as the ride cards): blue available, yellow requested, teal accepted, grey otherwise.
+ * (the same as the ride cards): deep blue available, yellow requested, teal accepted, grey otherwise.
  */
 export function pinColors(pin: MapPin, theme: PinTheme) {
   switch (pin.status) {
@@ -87,9 +91,15 @@ export function pinColors(pin: MapPin, theme: PinTheme) {
 }
 
 /** Ring for the selected pin, so it stands out from pins of the same status. */
-export const SELECTED_RING = { color: '#14201A', width: 4 };
+export const SELECTED_RING = { color: '#0A2540', width: 4 };
 
-export const PIN_EMOJI = { driver: '🚗', rider: '🙋', campus: '🎓', me: '📍' } as const;
+/** The Lucide icon drawn on each kind of pin (white, on the pin's colour). */
+export const PIN_ICON = {
+  driver: 'car',
+  rider: 'rider',
+  campus: 'campus',
+  me: 'pin',
+} as const satisfies Record<string, AppIconName>;
 
 /** Space covered by the overlay cards, so fitted content isn't hidden behind them. */
 export const MAP_PADDING: MapPadding = { top: 230, bottom: 300, left: 40, right: 40 };

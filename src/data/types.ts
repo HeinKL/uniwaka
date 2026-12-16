@@ -50,6 +50,8 @@ export type Ride = Trip & {
   notes?: string;
   /** The driver cancelled it. Only kept (and loaded) for riders who had asked to join. */
   cancelled?: boolean;
+  /** The driver tapped "Finish trip" */
+  finished?: boolean;
   /** Requests close this many minutes before the driver has to leave */
   noticeMin: number;
   /** Most extra minutes the driver will add for pickups, in total */
@@ -69,6 +71,8 @@ export type Profile = {
   neighborhood: string;
   /** The member's usual spot (suburb / pickup point), used to surface matching rides first */
   routeFrom: string;
+  /** Exact pin of the usual spot (map, location or address), null for older profiles */
+  spot: Coord | null;
   /** Always the campus for now; kept as a column so other destinations can be added later */
   routeTo: string;
 };

@@ -10,7 +10,7 @@ import {
 } from 'react';
 
 import { CAMPUS, endpoints } from '@/data/campus';
-import { CO2_KG_PER_KM, nearbyName, PLACES, tripKm } from '@/data/places';
+import { CO2_KG_PER_KM, nearbyName, tripKm, usualCoord } from '@/data/places';
 import type {
   Coord,
   Direction,
@@ -50,8 +50,9 @@ export const myRequest = (ride: Ride): SeatRequest | undefined =>
 export const acceptedCount = (ride: Ride) =>
   ride.requests.filter((r) => r.status === 'accepted').length;
 export const seatsLeft = (ride: Ride) => ride.seatsTotal - acceptedCount(ride);
-export const isPast = (item: { departAt: string }, now: number) =>
-  new Date(item.departAt).getTime() < now;
+/** Over: its time at Unitec has passed, or (rides) the driver already finished it. */
+export const isPast = (item: { departAt: string; finished?: boolean }, now: number) =>
+  Boolean(item.finished) || new Date(item.departAt).getTime() < now;
 
 /** True when I actually shared this trip (rode in it, or drove with at least one rider). */
 export const iShared = (ride: Ride) =>
@@ -146,6 +147,11 @@ export type TestLocation = { name: string; coord: Coord };
  */
 let testOverride: TestLocation | null = null;
 
+/** Dev builds only: the test location standing in for the device, if one is set. */
+export function getTestLocation(): TestLocation | null {
+  return __DEV__ ? testOverride : null;
+}
+
 async function locate(): Promise<UserLocation> {
   try {
     const { granted } = await Location.requestForegroundPermissionsAsync();
@@ -193,6 +199,7 @@ type TripRow = {
   status: 'open' | 'matched';
   notice_min: number;
   cancelled_at: string | null;
+  finished_at: string | null;
   max_extra_min: number;
   owner: ProfileRef;
   seat_requests: {
@@ -209,7 +216,7 @@ type TripRow = {
 
 const TRIP_SELECT = `
   id, kind, user_id, direction, place, lat, lng, depart_at, seats_total, repeat_weekly, notes, status,
-  notice_min, max_extra_min, cancelled_at,
+  notice_min, max_extra_min, cancelled_at, finished_at,
   owner:profiles!trips_user_id_fkey(id, name, neighborhood),
   seat_requests(id, rider_id, status, thanked, pickup_place, pickup_lat, pickup_lng,
     rider:profiles!seat_requests_rider_id_fkey(id, name, neighborhood))
@@ -270,6 +277,7 @@ function mapRows(rows: TripRow[], myId: string) {
         noticeMin: r.notice_min ?? 30,
         maxExtraMin: r.max_extra_min ?? 10,
         cancelled: Boolean(r.cancelled_at),
+        finished: Boolean(r.finished_at),
         thanked: requests.find((q) => q.memberId === ME)?.thanked,
       });
     } else if (r.status === 'open') {
@@ -327,6 +335,8 @@ type RidesContextValue = {
   /** Returns the new ride's id, or null if it failed (the user has been told why). */
   offerRide: (input: NewRideInput) => Promise<string | null>;
   cancelRide: (rideId: string) => Promise<void>;
+  /** Move my ride's start (to Unitec) or end (from Unitec). Returns whether it was saved. */
+  moveRide: (rideId: string, place: string, spot: Coord) => Promise<boolean>;
   thankDriver: (rideId: string) => Promise<void>;
   postNeed: (input: NewNeedInput) => Promise<string | null>;
   cancelNeed: (needId: string) => Promise<void>;
@@ -567,7 +577,7 @@ export function RidesProvider({ children }: { children: ReactNode }) {
           place: __DEV__ && testLocation ? testLocation.name : nearbyName(here),
           spot: here,
         };
-      const usual = profile ? PLACES[profile.routeFrom as keyof typeof PLACES] : undefined;
+      const usual = usualCoord(profile);
       return usual && profile ? { place: profile.routeFrom, spot: usual } : null;
     },
     ridesTogether: (memberId) =>
@@ -601,6 +611,15 @@ export function RidesProvider({ children }: { children: ReactNode }) {
             .eq('id', rideId)
         : await supabase.from('trips').delete().eq('id', rideId);
       if (ok(error, 'cancel this ride')) await refresh();
+    },
+    moveRide: async (rideId, place, spot) => {
+      const { error } = await supabase
+        .from('trips')
+        .update({ place, lat: spot.latitude, lng: spot.longitude })
+        .eq('id', rideId);
+      if (!ok(error, 'move your ride')) return false;
+      await refresh();
+      return true;
     },
     thankDriver: async (rideId) => {
       const req = requestOf(rideId, ME);

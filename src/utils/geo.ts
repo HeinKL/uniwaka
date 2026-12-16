@@ -46,3 +46,25 @@ export function isOnTheWay(start: Coord, end: Coord, via: Coord) {
   const allowed = Math.max(MIN_DETOUR_KM, 0.25 * distanceKm(start, end));
   return detourKm(start, end, via) <= allowed;
 }
+
+/**
+ * The two corners (south-west, north-east) of the box around these points, so a map can frame a
+ * whole road route without passing every point of it.
+ */
+export function boundsOf(points: Coord[]): Coord[] {
+  if (points.length === 0) return [];
+  let s = Infinity;
+  let w = Infinity;
+  let n = -Infinity;
+  let e = -Infinity;
+  for (const p of points) {
+    s = Math.min(s, p.latitude);
+    n = Math.max(n, p.latitude);
+    w = Math.min(w, p.longitude);
+    e = Math.max(e, p.longitude);
+  }
+  return [
+    { latitude: s, longitude: w },
+    { latitude: n, longitude: e },
+  ];
+}

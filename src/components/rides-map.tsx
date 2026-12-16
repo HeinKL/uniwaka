@@ -1,7 +1,8 @@
-import { useEffect, useRef } from 'react';
-import { PixelRatio, Platform, StyleSheet, Text, View } from 'react-native';
-import MapView, { Marker, Polyline, UrlTile } from 'react-native-maps';
+import { useEffect, useRef, useState } from 'react';
+import { Platform, StyleSheet, Text, View } from 'react-native';
+import MapView, { Marker, Polyline } from 'react-native-maps';
 
+import { AppIcon } from '@/components/app-icon';
 import { useTheme } from '@/hooks/use-theme';
 
 import {
@@ -9,12 +10,21 @@ import {
   MAP_PADDING,
   pinColors,
   SELECTED_RING,
-  TILE_URL,
-  PIN_EMOJI,
+  PIN_ICON,
   type RidesMapProps,
 } from './rides-map.types';
 
-/** Native map: Apple Maps on iOS, Google Maps on Android (works in Expo Go). */
+/** Google Maps style that hides shop, café, park and transit icons, keeping the map uncluttered. */
+const HIDE_PLACES = [
+  { featureType: 'poi', stylers: [{ visibility: 'off' }] },
+  { featureType: 'transit', elementType: 'labels.icon', stylers: [{ visibility: 'off' }] },
+];
+
+/**
+ * Native map: Apple Maps on iOS, Google Maps on Android (works in Expo Go). Phones use their own
+ * base map because OpenStreetMap's public tile servers block app traffic ("Access blocked");
+ * the web map keeps the OpenStreetMap tiles.
+ */
 export function RidesMap({
   pins,
   selectedId,
@@ -24,7 +34,6 @@ export function RidesMap({
   onPinDrag,
   onMapPress,
   padding = MAP_PADDING,
-  attribution,
 }: RidesMapProps) {
   const theme = useTheme();
   const ref = useRef<MapView>(null);
@@ -34,18 +43,8 @@ export function RidesMap({
 
   const fit = (animated: boolean) => {
     if (fitRef.current.length === 0) return;
-    // Android takes edge padding in pixels, iOS in points
-    const scale = Platform.OS === 'android' ? PixelRatio.get() : 1;
-    const p = paddingRef.current;
-    ref.current?.fitToCoordinates(fitRef.current, {
-      edgePadding: {
-        top: p.top * scale,
-        bottom: p.bottom * scale,
-        left: p.left * scale,
-        right: p.right * scale,
-      },
-      animated,
-    });
+    // Padding is in points on both platforms: react-native-maps scales it to pixels on Android
+    ref.current?.fitToCoordinates(fitRef.current, { edgePadding: paddingRef.current, animated });
   };
 
   // Keep the latest points, and re-frame only when they actually change
@@ -68,26 +67,17 @@ export function RidesMap({
         onMapReady={() => fit(false)}
         showsMyLocationButton={false}
         toolbarEnabled={false}
-        // Show only the OpenStreetMap tiles below, like the web map: no Google base map on Android
-        // (Apple's is hidden by the tile layer's shouldReplaceMapContent on iOS)
-        mapType={Platform.OS === 'android' ? 'none' : 'standard'}
+        mapType="standard"
         showsPointsOfInterests={false}
-        // Always light: the OpenStreetMap tiles are light, so while new tiles load (zooming,
-        // panning) the gaps show the light map background instead of a black flash in dark mode
+        // Google ignores the line above, so hide its business and place icons with a style
+        customMapStyle={Platform.OS === 'android' ? HIDE_PLACES : undefined}
+        // Always light, so the pins' colours read the same in dark mode
         userInterfaceStyle="light"
         onPress={(e) => {
           if (e.nativeEvent.action === 'marker-press') return;
           onSelect(null);
           onMapPress?.(e.nativeEvent.coordinate);
         }}>
-        <UrlTile
-          urlTemplate={TILE_URL}
-          maximumZ={19}
-          // The highest zoom the tile server has; beyond it, tiles are scaled up instead of missing
-          maximumNativeZ={19}
-          shouldReplaceMapContent
-          zIndex={-1}
-        />
         {route ? (
           <Polyline
             coordinates={route}
@@ -99,60 +89,74 @@ export function RidesMap({
         {pins.map((pin) => {
           const selected = pin.id === selectedId;
           return (
-            <Marker
-              // Re-mount on selection or status change so the static marker snapshot updates
-              key={`${pin.id}-${selected}-${pin.status ?? ''}`}
-              coordinate={pin.coordinate}
-              title={pin.title}
-              tracksViewChanges={false}
-              draggable={pin.draggable}
-              onDragEnd={(e) => onPinDrag?.(pin.id, e.nativeEvent.coordinate)}
-              onPress={() => onSelect(pin.id)}>
-              <View
-                style={[
-                  styles.pin,
-                  {
-                    backgroundColor: pinColors(pin, theme).fill,
-                    borderColor: selected ? SELECTED_RING.color : pinColors(pin, theme).ring,
-                    borderWidth: selected ? SELECTED_RING.width : pinColors(pin, theme).ringWidth,
-                    opacity: selected ? 1 : pinColors(pin, theme).opacity,
-                    transform: [{ scale: selected ? 1.25 : 1 }],
-                  },
-                ]}>
-                <Text style={styles.emoji}>{PIN_EMOJI[pin.kind]}</Text>
-              </View>
-            </Marker>
+            <PinMarker
+              // Re-mount on selection or status change so the marker image is drawn again
+              key={`${pin.id}-${selected}-${pin.status ?? ''}-${pin.count ?? 1}`}
+              pin={pin}
+              selected={selected}
+              onSelect={onSelect}
+              onPinDrag={onPinDrag}
+            />
           );
         })}
       </MapView>
-      {/* OpenStreetMap's licence requires visible credit */}
-      <View
-        pointerEvents="none"
-        style={[
-          styles.credit,
-          attribution?.top !== undefined
-            ? { top: attribution.top }
-            : { bottom: attribution?.bottom ?? 4 },
-        ]}>
-        <Text style={styles.creditText}>© OpenStreetMap contributors</Text>
-      </View>
     </>
   );
 }
 
+type PinMarkerProps = {
+  pin: RidesMapProps['pins'][number];
+  selected: boolean;
+  onSelect: RidesMapProps['onSelect'];
+  onPinDrag: RidesMapProps['onPinDrag'];
+};
+
+/**
+ * One pin. A map marker is drawn once as an image; the SVG icon inside needs a moment to paint,
+ * so the marker tracks its view for a short while after it mounts, then stops (cheaper).
+ */
+function PinMarker({ pin, selected, onSelect, onPinDrag }: PinMarkerProps) {
+  const theme = useTheme();
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(true), 500);
+    return () => clearTimeout(timer);
+  }, []);
+  const colors = pinColors(pin, theme);
+  return (
+    <Marker
+      coordinate={pin.coordinate}
+      title={pin.title}
+      tracksViewChanges={!settled}
+      draggable={pin.draggable}
+      onDragEnd={(e) => onPinDrag?.(pin.id, e.nativeEvent.coordinate)}
+      onPress={() => onSelect(pin.id)}>
+      <View style={styles.pinWrap}>
+        <View
+          style={[
+            styles.pin,
+            // A bigger pin rather than a scale transform, which the marker image clips
+            selected && styles.pinSelected,
+            {
+              backgroundColor: colors.fill,
+              borderColor: selected ? SELECTED_RING.color : colors.ring,
+              borderWidth: selected ? SELECTED_RING.width : colors.ringWidth,
+              opacity: selected ? 1 : colors.opacity,
+            },
+          ]}>
+          <AppIcon name={PIN_ICON[pin.kind]} size={20} color="#fff" strokeWidth={2.2} />
+        </View>
+        {pin.count && pin.count > 1 ? (
+          <View style={[styles.count, { backgroundColor: theme.text }]}>
+            <Text style={[styles.countText, { color: theme.background }]}>{pin.count}</Text>
+          </View>
+        ) : null}
+      </View>
+    </Marker>
+  );
+}
+
 const styles = StyleSheet.create({
-  credit: {
-    position: 'absolute',
-    left: 8,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
-    backgroundColor: 'rgba(255,255,255,0.8)',
-  },
-  creditText: {
-    fontSize: 10,
-    color: '#333',
-  },
   pin: {
     width: 36,
     height: 36,
@@ -162,7 +166,31 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     margin: 6,
   },
-  emoji: {
-    fontSize: 18,
+  pinSelected: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    margin: 2,
+  },
+  // Room around the pin for the count badge and the selected ring
+  pinWrap: {
+    padding: 2,
+  },
+  count: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
+    paddingHorizontal: 5,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: '#fff',
+  },
+  countText: {
+    fontSize: 11,
+    fontWeight: '700',
   },
 });

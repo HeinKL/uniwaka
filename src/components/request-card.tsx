@@ -1,3 +1,4 @@
+import { AppIcon, IconText } from '@/components/app-icon';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -82,18 +83,22 @@ export function RequestCard({ ride, withRide, compact, showExpired, only }: Prop
       <View key={q.id} style={styles.request}>
         <View style={styles.who}>
           <Avatar name={memberName(q.memberId)} size={40} />
-          <View style={{ flex: 1 }}>
-            <ThemedText type="smallBold">
-              {memberName(q.memberId)}
-              {p.stop ? ` · ${p.stop.place}` : ''}
-            </ThemedText>
+          <View style={styles.lines}>
+            <ThemedText type="smallBold">{first} asks for a seat</ThemedText>
+            {p.stop ? (
+              <>
+                <IconText icon="pin">
+                  {ride.direction === 'toCampus' ? 'Pick up at' : 'Drop off at'} {p.stop.place}
+                </IconText>
+                <IconText icon="clock">
+                  Adds {mins(p.addedMin)} min · {newTimes(ride, base, p.plan)}
+                </IconText>
+              </>
+            ) : (
+              <IconText icon="pin">Meets you at your spot</IconText>
+            )}
             <ThemedText type="small" themeColor="textSecondary">
-              {p.stop
-                ? `+${mins(p.addedMin)} min · ${newTimes(ride, base, p.plan)}`
-                : 'Meets you at your spot'}
-            </ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">
-              {together(ridesTogether(q.memberId))}
+              {memberName(q.memberId)} · {together(ridesTogether(q.memberId))}
             </ThemedText>
             {p.overLimit ? (
               <ThemedText type="small" themeColor="danger">
@@ -110,9 +115,9 @@ export function RequestCard({ ride, withRide, compact, showExpired, only }: Prop
 
         {isAccepting ? (
           <View style={[styles.done, { backgroundColor: theme.primarySoft }]}>
-            <ThemedText type="smallBold" themeColor="primary">
-              ✓ {first} is joining
-            </ThemedText>
+            <IconText icon="check" type="smallBold" themeColor="primary">
+              {first} is joining
+            </IconText>
             <Pressable
               accessibilityRole="button"
               onPress={() => undoAccept(ride.id, [q.memberId])}
@@ -126,7 +131,9 @@ export function RequestCard({ ride, withRide, compact, showExpired, only }: Prop
           <View style={styles.actions}>
             <View style={{ flex: 1 }}>
               <Button
-                label={left > 0 ? (late ? 'Accept anyway' : 'Accept') : 'Ride is full'}
+                label={
+                  left > 0 ? (late ? 'Yes, anyway' : `Yes, pick up ${first}`) : 'No seats left'
+                }
                 disabled={left <= 0}
                 onPress={() => acceptWithUndo(ride.id, [q.memberId])}
               />
@@ -152,11 +159,14 @@ export function RequestCard({ ride, withRide, compact, showExpired, only }: Prop
   return (
     <Card style={styles.card}>
       {withRide || compact ? (
-        <ThemedText type="smallBold" themeColor={compact ? 'primary' : 'text'}>
-          {compact ? '🙋 ' : ''}
-          {formatDay(ride.departAt)} · {formatTripTime(ride)} · {routeOf(ride).from} →{' '}
-          {routeOf(ride).to}
-        </ThemedText>
+        <View>
+          <IconText icon="car" type="smallBold" themeColor={compact ? 'primary' : 'text'}>
+            Your ride · {formatDay(ride.departAt)} · {formatTripTime(ride)}
+          </IconText>
+          <ThemedText type="small" themeColor="textSecondary">
+            {routeOf(ride).from} → {routeOf(ride).to}
+          </ThemedText>
+        </View>
       ) : null}
       {[...undoRows, ...shown].map((p) => row(p, false))}
       {expired.map((p) => row(p, true))}
@@ -180,9 +190,12 @@ export function RequestCard({ ride, withRide, compact, showExpired, only }: Prop
         <Pressable
           accessibilityRole="button"
           onPress={() => router.push({ pathname: '/ride/[id]', params: { id: ride.id } })}>
-          <ThemedText type="smallBold" themeColor="primary">
-            +{fresh.length - 1} more request{fresh.length - 1 === 1 ? '' : 's'} ›
-          </ThemedText>
+          <View style={styles.moreLink}>
+            <ThemedText type="smallBold" themeColor="primary">
+              +{fresh.length - 1} more request{fresh.length - 1 === 1 ? '' : 's'}
+            </ThemedText>
+            <AppIcon name="next" size={18} themeColor="primary" />
+          </View>
         </Pressable>
       ) : null}
     </Card>
@@ -190,6 +203,10 @@ export function RequestCard({ ride, withRide, compact, showExpired, only }: Prop
 }
 
 const styles = StyleSheet.create({
+  moreLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
   card: {
     gap: Spacing.three,
   },
@@ -199,6 +216,10 @@ const styles = StyleSheet.create({
   who: {
     flexDirection: 'row',
     gap: Spacing.two,
+  },
+  lines: {
+    flex: 1,
+    gap: 2,
   },
   actions: {
     flexDirection: 'row',

@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { Screen } from '@/components/screen';
+import { SpotPicker, SpotPreview, spotCoord, type SpotValue } from '@/components/spot-picker';
 import { ThemedText } from '@/components/themed-text';
 import {
   Avatar,
@@ -11,11 +12,12 @@ import {
   Field,
   Icon,
   ProgressBar,
+  Row,
   SectionLabel,
 } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { CAMPUS } from '@/data/campus';
-import { COMMUNITY_GOAL, NEIGHBORHOODS, POPULAR_PLACES } from '@/data/places';
+import { COMMUNITY_GOAL, NEIGHBORHOODS } from '@/data/places';
 import type { Profile } from '@/data/types';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/store/auth';
@@ -53,33 +55,26 @@ export default function ProfileScreen() {
       {editing ? (
         <EditProfile profile={profile} email={email} onDone={() => setEditing(false)} />
       ) : (
-        <Card style={styles.profile}>
-          <Avatar name={profile.name} size={56} />
-          <View style={{ flex: 1 }}>
-            <ThemedText type="smallBold" style={{ fontSize: 18 }}>
-              {profile.name}
-            </ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">
-              {profile.neighborhood} neighbour
-            </ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">
-              Usual trip: {profile.routeFrom} ⇄ {CAMPUS.name}
-            </ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">
-              {email}
-            </ThemedText>
+        <>
+          <View style={styles.profile}>
+            <Avatar name={profile.name} size={64} />
+            <View style={{ flex: 1 }}>
+              <ThemedText style={styles.name}>{profile.name}</ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">
+                {profile.neighborhood} neighbour · usual spot {profile.routeFrom}
+              </ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">
+                {email}
+              </ThemedText>
+            </View>
           </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Edit profile"
+          <Button
+            variant="secondary"
+            icon="edit"
+            label="Edit profile"
             onPress={() => setEditing(true)}
-            hitSlop={8}
-            style={styles.editLink}>
-            <ThemedText type="smallBold" themeColor="primary">
-              Edit
-            </ThemedText>
-          </Pressable>
-        </Card>
+          />
+        </>
       )}
 
       <SectionLabel>Your impact</SectionLabel>
@@ -100,31 +95,33 @@ export default function ProfileScreen() {
         <ProgressBar value={communityDone} max={COMMUNITY_GOAL.target} />
         <ThemedText type="small">
           {COMMUNITY_GOAL.target - communityDone} more shared rides to and from {CAMPUS.name} and we
-          hit this month’s goal 🌱 Every trip you share counts.
+          hit this month’s goal. Every trip you share counts.
         </ThemedText>
       </Card>
 
       <SectionLabel>Community guidelines</SectionLabel>
-      <Card style={{ gap: Spacing.three }}>
-        {GUIDELINES.map((g) => (
-          <View key={g.title} style={styles.guideline}>
-            <View style={[styles.guideIcon, { backgroundColor: theme.primarySoft }]}>
-              <Icon name={g.icon} color="primary" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <ThemedText type="smallBold">{g.title}</ThemedText>
-              <ThemedText type="small" themeColor="textSecondary">
-                {g.body}
-              </ThemedText>
-            </View>
-          </View>
+      <View>
+        {GUIDELINES.map((g, i) => (
+          <Row
+            key={g.title}
+            first={i === 0}
+            left={
+              <View style={[styles.guideIcon, { backgroundColor: theme.primarySoft }]}>
+                <Icon name={g.icon} color="primary" />
+              </View>
+            }
+            title={g.title}
+            subtitle={g.body}
+          />
         ))}
-      </Card>
+      </View>
 
       <SectionLabel>Account</SectionLabel>
       <ThemedText type="small" themeColor="textSecondary">
         Your profile, trips and seat requests are saved securely in the Uniwaka database. Other
-        members can see the trips you post and your name, but never your exact location.
+        members see your name and the spots you choose. Only a driver who accepts you gets your
+        pickup’s street address, and your live position is shared only while you drive a trip, with
+        the riders on it.
       </ThemedText>
       <Button variant="danger" label="Sign out" onPress={signOut} />
     </Screen>
@@ -148,14 +145,18 @@ function EditProfile({
   const { saveProfile } = useAuth();
   const [name, setName] = useState(profile.name);
   const [neighborhood, setNeighborhood] = useState(profile.neighborhood);
-  const [routeFrom, setRouteFrom] = useState(profile.routeFrom);
+  const { location } = useRides();
+  const [spot, setSpot] = useState<SpotValue>({ place: profile.routeFrom, pinned: profile.spot });
+  const [picking, setPicking] = useState(false);
+  const routeFrom = spot.place;
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const changed =
     name.trim() !== profile.name ||
     neighborhood !== profile.neighborhood ||
-    routeFrom.trim() !== profile.routeFrom;
+    routeFrom.trim() !== profile.routeFrom ||
+    spot.pinned !== profile.spot;
   const valid = name.trim().length > 0 && name.trim().length <= 60 && routeFrom.trim().length > 1;
 
   const save = async () => {
@@ -166,6 +167,7 @@ function EditProfile({
       name: name.trim(),
       neighborhood,
       routeFrom: routeFrom.trim(),
+      spot: spotCoord(spot, location.center),
     });
     setSaving(false);
     if (e) setError(e);
@@ -179,9 +181,7 @@ function EditProfile({
 
   return (
     <Card style={styles.edit}>
-      <ThemedText type="smallBold" style={{ fontSize: 18 }}>
-        Edit profile
-      </ThemedText>
+      <ThemedText type="heading">Edit profile</ThemedText>
       <Field label="First name" value={name} onChangeText={setName} placeholder="e.g. Aroha" />
 
       <ThemedText type="smallBold">Neighbourhood</ThemedText>
@@ -196,21 +196,28 @@ function EditProfile({
         ))}
       </View>
 
-      <Field
-        label="Usual pickup spot"
-        value={routeFrom}
-        onChangeText={setRouteFrom}
-        placeholder="e.g. Grey Lynn shops"
+      <ThemedText type="smallBold">Usual pickup spot</ThemedText>
+      <SpotPreview
+        value={spot}
+        fallback={location.center}
+        onPress={() => setPicking(true)}
+        hint="Your default start"
       />
-      <View style={styles.row}>
-        {POPULAR_PLACES.map((p) => (
-          <Chip key={p} label={p} selected={routeFrom === p} onPress={() => setRouteFrom(p)} />
-        ))}
-      </View>
-      <ThemedText type="small" themeColor="textSecondary">
-        Usual trip: {routeFrom.trim() || 'Your spot'} ⇄ {CAMPUS.name}. It’s where new rides and
-        requests start by default.
-      </ThemedText>
+      {picking ? (
+        <SpotPicker
+          value={spot}
+          onDone={(v) => {
+            setSpot(v);
+            setPicking(false);
+          }}
+          onClose={() => setPicking(false)}
+          label="Usual pickup spot"
+          direction="toCampus"
+          showRoute={false}
+          usual={null}
+          fallback={location.center}
+        />
+      ) : null}
 
       <ThemedText type="small" themeColor="textSecondary">
         Email: {email} (your sign-in, can’t be changed here)
@@ -232,8 +239,9 @@ function EditProfile({
 }
 
 function Stat({ value, label }: { value: number; label: string }) {
+  const theme = useTheme();
   return (
-    <Card style={styles.stat}>
+    <Card style={[styles.stat, { backgroundColor: theme.primarySoft }]}>
       <ThemedText style={styles.statValue}>{value}</ThemedText>
       <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'center' }}>
         {label}
@@ -248,6 +256,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Spacing.three,
   },
+  name: { fontSize: 22, lineHeight: 28, fontWeight: 800, letterSpacing: -0.2 },
   editLink: {
     alignSelf: 'flex-start',
   },
@@ -269,9 +278,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   statValue: {
-    fontSize: 24,
-    lineHeight: 30,
-    fontWeight: 700,
+    fontSize: 22,
+    lineHeight: 28,
+    fontWeight: 800,
   },
   goalHeader: {
     flexDirection: 'row',

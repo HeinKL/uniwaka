@@ -45,6 +45,8 @@ type ProfileRow = {
   neighborhood: string;
   route_from: string;
   route_to: string;
+  route_from_lat: number | null;
+  route_from_lng: number | null;
 };
 
 const fromRow = (r: ProfileRow): Profile => ({
@@ -52,12 +54,16 @@ const fromRow = (r: ProfileRow): Profile => ({
   neighborhood: r.neighborhood,
   routeFrom: r.route_from,
   routeTo: r.route_to,
+  spot:
+    r.route_from_lat != null && r.route_from_lng != null
+      ? { latitude: r.route_from_lat, longitude: r.route_from_lng }
+      : null,
 });
 
 async function fetchProfile(userId: string): Promise<Profile | null> {
   const { data, error } = await supabase
     .from('profiles')
-    .select('name, neighborhood, route_from, route_to')
+    .select('name, neighborhood, route_from, route_to, route_from_lat, route_from_lng')
     .eq('id', userId)
     .maybeSingle<ProfileRow>();
   if (error) console.warn('Failed to load profile:', error.message);
@@ -144,6 +150,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       neighborhood: p.neighborhood,
       route_from: p.routeFrom,
       route_to: p.routeTo,
+      route_from_lat: p.spot?.latitude ?? null,
+      route_from_lng: p.spot?.longitude ?? null,
     });
     if (!error) setProfile(p);
     return { error: error?.message ?? null };

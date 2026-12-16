@@ -24,6 +24,7 @@ select u.id
 from auth.users u
 join public.profiles p on p.id = u.id
 where u.email not like '%@uniwaka.test'
+  and u.email not like '%@uniwaka.demo' -- the demo accounts have their own trips (test_accounts.sql)
 order by u.last_sign_in_at desc nulls last
 limit 1;
 
@@ -120,6 +121,24 @@ from (values
   (10, 9,  0,  'pending',  false, 'Mt Albert shops',   -36.884,  174.721),  -- waiting for Hannah to accept
   (11, 10, 0,  'accepted', false, 'Mt Albert shops',   -36.884,  174.721)   -- Priya accepted you
 ) as s(n, trip, rider, status, thanked, pickup, plat, plng);
+
+-- ---------------------------------------------------------------------------
+-- Chat (needs migration 0008): a few messages on the two upcoming rides where someone is
+-- accepted, so the 🔔 shows new messages. They're removed with their trips on the next run.
+-- ---------------------------------------------------------------------------
+insert into public.messages (trip_id, sender_id, body, created_at)
+select
+  pg_temp.trip_id(trip),
+  case when sender = 0 then pg_temp.me() else pg_temp.test_id(sender) end,
+  body, now() - make_interval(mins => ago)
+from (values
+  -- Your ride tomorrow, with Leilani
+  (6,  9, 'Kia ora! I’ll be at Mt Albert shops by the bakery.', 40),
+  (6,  9, 'Is it ok if I bring my laptop bag?', 38),
+  -- Priya's ride, where you have a seat
+  (10, 3, 'Hi! I’ll be outside the library in a silver Corolla.', 25),
+  (10, 3, 'Text here if you’re running late 🙂', 24)
+) as m(trip, sender, body, ago);
 
 commit;
 

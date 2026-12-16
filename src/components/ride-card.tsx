@@ -6,6 +6,7 @@ import { Avatar, Card } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { routeOf } from '@/data/campus';
 import type { Ride } from '@/data/types';
+import { useSuburbs } from '@/hooks/use-suburbs';
 import { useTheme } from '@/hooks/use-theme';
 import {
   acceptedCount,
@@ -25,7 +26,7 @@ export function RouteLine({
 }: {
   from: string;
   to: string;
-  /** Dot colour: green (driving) by default, rider blue for trips I'm riding on */
+  /** Dot colour: brand blue (driving) by default, rider blue for trips I'm riding on */
   color?: string;
 }) {
   const theme = useTheme();
@@ -66,7 +67,7 @@ export function riderLook(status: RiderStatus, theme: Theme, opts: { seatsLeft?:
     }
     case 'requested':
       return {
-        label: '⏳ Waiting…',
+        label: 'Waiting…',
         badge: { bg: theme.requested, fg: theme.requestedText },
         card: {
           borderWidth: 1.5,
@@ -77,7 +78,7 @@ export function riderLook(status: RiderStatus, theme: Theme, opts: { seatsLeft?:
       };
     case 'accepted':
       return {
-        label: '✓ You’re riding',
+        label: 'You’re riding',
         badge: { bg: theme.accepted, fg: theme.acceptedText },
         card: {
           borderWidth: 1.5,
@@ -88,7 +89,7 @@ export function riderLook(status: RiderStatus, theme: Theme, opts: { seatsLeft?:
       };
     case 'closed':
       return {
-        label: '⌛ No answer',
+        label: 'No answer',
         badge: grey,
         card: { opacity: 0.75 },
         accent: theme.textSecondary,
@@ -96,7 +97,7 @@ export function riderLook(status: RiderStatus, theme: Theme, opts: { seatsLeft?:
     case 'full':
       return { label: 'Full', badge: grey, card: { opacity: 0.75 }, accent: theme.textSecondary };
     case 'completed':
-      return { label: '✓ Rode', badge: grey, card: {}, accent: theme.textSecondary };
+      return { label: 'Rode', badge: grey, card: {}, accent: theme.textSecondary };
     case 'cancelled':
       return {
         label: 'Cancelled by driver',
@@ -110,11 +111,12 @@ export function riderLook(status: RiderStatus, theme: Theme, opts: { seatsLeft?:
 export function RideCard({ ride }: { ride: Ride }) {
   const theme = useTheme();
   const { routes, now } = useRides();
+  const suburb = useSuburbs([ride.spot]);
   const left = seatsLeft(ride);
   const mine = myRequest(ride);
   const pendingForMe = ride.requests.filter((r) => r.status === 'pending').length;
 
-  // My own ride: green, with requests / seats filled. Anyone else's: my rider status in blue / grey.
+  // My own ride: brand blue, with requests / seats filled. Anyone else's: my rider status in blue / grey.
   const driving = isMyRide(ride);
   const status = driving ? null : riderStatus(routes, ride, now);
   const look = status ? riderLook(status, theme, { seatsLeft: left }) : null;
@@ -131,9 +133,14 @@ export function RideCard({ ride }: { ride: Ride }) {
   return (
     <Link href={{ pathname: '/ride/[id]', params: { id: ride.id } }} asChild>
       <Pressable style={({ pressed }) => pressed && { opacity: 0.8 }}>
-        <Card style={look?.card}>
+        <Card
+          style={[
+            // White with a thin edge, like the rest of the redesign; status colours override it
+            { backgroundColor: theme.background, borderWidth: 1, borderColor: theme.border },
+            look?.card,
+          ]}>
           <View style={styles.topRow}>
-            <ThemedText type="smallBold">
+            <ThemedText type="bodyBold">
               {formatDay(ride.departAt)} · {formatTripTime(ride)}
             </ThemedText>
             <View style={[styles.badge, { backgroundColor: badge.bg }]}>
@@ -147,14 +154,30 @@ export function RideCard({ ride }: { ride: Ride }) {
 
           <View style={[styles.footer, { borderTopColor: theme.border }]}>
             <Avatar name={ride.driver.name} size={28} />
-            <ThemedText type="small" style={{ flex: 1 }}>
-              {isMyRide(ride) ? 'You’re driving' : ride.driver.name}
-            </ThemedText>
-            {ride.driver.neighborhood ? (
-              <ThemedText type="small" themeColor="textSecondary">
-                {ride.driver.neighborhood}
+            {isMyRide(ride) ? (
+              <ThemedText type="small" style={{ flex: 1 }}>
+                You’re driving
               </ThemedText>
-            ) : null}
+            ) : (
+              // Say who this is: the person driving, not another rider
+              <View style={{ flex: 1 }}>
+                <ThemedText type="small" themeColor="textSecondary" style={styles.role}>
+                  Driver
+                </ThemedText>
+                <ThemedText type="smallBold" numberOfLines={1}>
+                  {ride.driver.name}
+                </ThemedText>
+              </View>
+            )}
+            <ThemedText
+              type="small"
+              themeColor="textSecondary"
+              numberOfLines={1}
+              style={styles.place}>
+              {suburb(ride.spot, ride.place)
+                ? `${ride.direction === 'toCampus' ? 'from' : 'to'} ${suburb(ride.spot, ride.place)}`
+                : ' '}
+            </ThemedText>
             {ride.repeatWeekly ? (
               <ThemedText type="small" themeColor="textSecondary">
                 · Weekly
@@ -168,10 +191,14 @@ export function RideCard({ ride }: { ride: Ride }) {
 }
 
 const styles = StyleSheet.create({
+  place: {
+    flexShrink: 1,
+  },
   topRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    flexWrap: 'wrap',
     gap: Spacing.two,
   },
   badge: {
@@ -202,6 +229,10 @@ const styles = StyleSheet.create({
   stops: {
     flex: 1,
     gap: Spacing.one,
+  },
+  role: {
+    fontSize: 12,
+    lineHeight: 15,
   },
   footer: {
     flexDirection: 'row',

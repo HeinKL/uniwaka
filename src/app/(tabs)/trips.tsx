@@ -1,12 +1,13 @@
+import { IconText } from '@/components/app-icon';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Share, StyleSheet, View } from 'react-native';
+import { Pressable, Share, StyleSheet, View } from 'react-native';
 
 import { RequestCard } from '@/components/request-card';
 import { RideCard } from '@/components/ride-card';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
-import { Button, Card, Chip, PillButton, ProgressBar } from '@/components/ui';
+import { Button, Card, Chip, IconCircle, PillButton, ProgressBar, Row, Tag } from '@/components/ui';
 import { WeekStrip } from '@/components/week-strip';
 import { Spacing } from '@/constants/theme';
 import { routeOf } from '@/data/campus';
@@ -41,6 +42,7 @@ const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate(
 
 export default function TripsScreen() {
   const { rides, needs, now, stats, thankDriver, routes } = useRides();
+  const theme = useTheme();
   const [mode] = useMode();
   const driving = mode === 'driving';
   const [tabState, setTab] = useState<Tab>('upcoming');
@@ -118,6 +120,8 @@ export default function TripsScreen() {
         <Chip label="Past" selected={tab === 'past'} onPress={() => setTab('past')} />
       </View>
 
+      {tab === 'upcoming' && upcoming[0] ? <NextTrip ride={upcoming[0]} /> : null}
+
       {tab === 'upcoming' && (
         <WeekStrip
           days={days}
@@ -154,9 +158,9 @@ export default function TripsScreen() {
           ))}
           {dayRepeats.map((ride) => (
             <View key={`repeat-${ride.id}`} style={styles.pastItem}>
-              <ThemedText type="small" themeColor="textSecondary">
-                ↻ Your weekly ride, posted for {formatDay(ride.departAt)}
-              </ThemedText>
+              <IconText icon="repeat" themeColor="textSecondary">
+                Your weekly ride, posted for {formatDay(ride.departAt)}
+              </IconText>
               <RideCard ride={ride} />
             </View>
           ))}
@@ -217,42 +221,53 @@ export default function TripsScreen() {
             }
           />
         ) : (
-          past.map((ride) => (
-            <View key={ride.id} style={styles.pastItem}>
-              <RideCard ride={ride} />
-              {isMyRide(ride) ? (
-                <Button
-                  variant="secondary"
-                  label="Post again"
-                  onPress={() =>
-                    router.push({
-                      pathname: '/offer',
-                      params: {
-                        direction: ride.direction,
-                        place: ride.place,
-                        lat: String(ride.spot.latitude),
-                        lng: String(ride.spot.longitude),
-                        time: new Date(ride.departAt).toTimeString().slice(0, 5),
-                        seats: String(ride.seatsTotal),
-                        weekly: ride.repeatWeekly ? '1' : '0',
-                      },
-                    })
+          <View>
+            {past.map((ride, i) => {
+              const { from, to } = routeOf(ride);
+              const mine = isMyRide(ride);
+              const first = ride.driver.name.split(' ')[0];
+              return (
+                <Row
+                  key={ride.id}
+                  first={i === 0}
+                  left={<IconCircle icon="car" />}
+                  title={`${from} → ${to}`}
+                  subtitle={`${formatDay(ride.departAt)} · ${mine ? 'you drove' : `with ${first}`}`}
+                  onPress={() => router.push({ pathname: '/ride/[id]', params: { id: ride.id } })}
+                  right={
+                    mine ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() =>
+                          router.push({
+                            pathname: '/offer',
+                            params: {
+                              direction: ride.direction,
+                              place: ride.place,
+                              lat: String(ride.spot.latitude),
+                              lng: String(ride.spot.longitude),
+                              time: new Date(ride.departAt).toTimeString().slice(0, 5),
+                              seats: String(ride.seatsTotal),
+                              weekly: ride.repeatWeekly ? '1' : '0',
+                            },
+                          })
+                        }>
+                        <Tag label="Post again" />
+                      </Pressable>
+                    ) : ride.thanked ? (
+                      <IconText icon="check" themeColor="textSecondary">
+                        Thanked
+                      </IconText>
+                    ) : (
+                      <Pressable accessibilityRole="button" onPress={() => thankDriver(ride.id)}>
+                        <Tag label="Say thanks" bg={theme.primary} fg={theme.primaryText} />
+                      </Pressable>
+                    )
                   }
                 />
-              ) : (
-                <Button
-                  variant="secondary"
-                  label={
-                    ride.thanked
-                      ? `Thanked ${ride.driver.name.split(' ')[0]} ✓`
-                      : `Say thanks to ${ride.driver.name.split(' ')[0]}`
-                  }
-                  disabled={ride.thanked}
-                  onPress={() => thankDriver(ride.id)}
-                />
-              )}
-            </View>
-          ))
+              );
+            })}
+          </View>
         ))}
     </Screen>
   );
@@ -264,9 +279,9 @@ function NeedCard({ need }: { need: RideNeed }) {
   return (
     // Dashed rider blue: an open request, not a confirmed seat yet
     <Card style={{ borderWidth: 1.5, borderStyle: 'dashed', borderColor: theme.rider }}>
-      <ThemedText type="smallBold">
-        🙋 Looking for a lift · {formatDay(need.departAt)} · {formatTripTime(need)}
-      </ThemedText>
+      <IconText icon="rider" type="smallBold">
+        Looking for a lift · {formatDay(need.departAt)} · {formatTripTime(need)}
+      </IconText>
       <ThemedText type="small" themeColor="textSecondary">
         {routeOf(need).from} → {routeOf(need).to}
       </ThemedText>
@@ -294,7 +309,7 @@ function SeatsFilling({ ride }: { ride: Ride }) {
   return (
     <Card>
       <View style={styles.fillHeader}>
-        <ThemedText type="smallBold">Your ride · {formatDay(ride.departAt)}</ThemedText>
+        <ThemedText type="heading">Your ride · {formatDay(ride.departAt)}</ThemedText>
         <ThemedText type="smallBold" themeColor="primary">
           {filled} / {ride.seatsTotal} seats filled
         </ThemedText>
@@ -327,7 +342,7 @@ function Empty({
 }) {
   return (
     <Card style={styles.empty}>
-      <ThemedText type="smallBold">{title}</ThemedText>
+      <ThemedText type="heading">{title}</ThemedText>
       <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'center' }}>
         {body}
       </ThemedText>
@@ -337,6 +352,8 @@ function Empty({
 }
 
 const styles = StyleSheet.create({
+  next: { borderRadius: 20, padding: Spacing.three, gap: 4 },
+  nextTitle: { fontSize: 22, lineHeight: 28, fontWeight: 800, letterSpacing: -0.2 },
   tabs: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -356,3 +373,36 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
   },
 });
+
+/** The next trip as one blue card at the top of Trips, like a boarding pass. */
+function NextTrip({ ride }: { ride: Ride }) {
+  const theme = useTheme();
+  const mine = isMyRide(ride);
+  const req = myRequest(ride);
+  const { from, to } = routeOf(ride);
+  const first = ride.driver.name.split(' ')[0];
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => router.push({ pathname: '/ride/[id]', params: { id: ride.id } })}
+      style={({ pressed }) => [
+        styles.next,
+        { backgroundColor: theme.primary, opacity: pressed ? 0.85 : 1 },
+      ]}>
+      <ThemedText type="smallBold" style={{ color: theme.primarySoft }}>
+        Next trip
+      </ThemedText>
+      <ThemedText style={[styles.nextTitle, { color: theme.primaryText }]}>
+        {formatDay(ride.departAt)} · {formatTripTime(ride)}
+      </ThemedText>
+      <ThemedText type="small" style={{ color: theme.primaryText }}>
+        {from} → {to} ·{' '}
+        {mine
+          ? `${ride.requests.filter((q) => q.status === 'accepted').length} of ${ride.seatsTotal} seats taken`
+          : req?.status === 'accepted'
+            ? `riding with ${first}`
+            : `waiting for ${first}`}
+      </ThemedText>
+    </Pressable>
+  );
+}

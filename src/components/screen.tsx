@@ -47,11 +47,14 @@ export function Screen({
   // scroll view inset itself below the header (and above the home indicator) natively.
   const iosUnderHeader = Platform.OS === 'ios' && !safeTop;
   const paddingTop = useTopInset();
-  // Tab pages also leave room for the floating 🔔 button (52 pt) so it never covers the end
+  // Tab pages leave room for the floating bell button (52 pt) so it never covers the end of the
+  // page. On Android the page already stops at the tab bar; iOS scrolls under it.
+  const tabRoom =
+    Platform.OS === 'android' ? 52 + Spacing.three : BottomTabInset + 52 + Spacing.two;
   const paddingBottom =
-    (iosUnderHeader ? 0 : insets.bottom) +
-    (withTabBar ? BottomTabInset + 52 + Spacing.two : 0) +
-    Spacing.five;
+    (iosUnderHeader || (withTabBar && Platform.OS === 'android') ? 0 : insets.bottom) +
+    (withTabBar ? tabRoom : 0) +
+    Spacing.three;
 
   return (
     <ScrollView
@@ -104,6 +107,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     fontSize: 32,
     lineHeight: 38,
-    fontWeight: 700,
+    fontWeight: 800,
+    letterSpacing: -0.4,
   },
 });
