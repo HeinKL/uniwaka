@@ -1,7 +1,8 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import MapView, { Marker, Polyline } from 'react-native-maps';
 
+import { AppIcon } from '@/components/app-icon';
 import { useTheme } from '@/hooks/use-theme';
 
 import {
@@ -9,7 +10,7 @@ import {
   MAP_PADDING,
   pinColors,
   SELECTED_RING,
-  PIN_EMOJI,
+  PIN_ICON,
   type RidesMapProps,
 } from './rides-map.types';
 
@@ -88,33 +89,70 @@ export function RidesMap({
         {pins.map((pin) => {
           const selected = pin.id === selectedId;
           return (
-            <Marker
-              // Re-mount on selection or status change so the static marker snapshot updates
-              key={`${pin.id}-${selected}-${pin.status ?? ''}`}
-              coordinate={pin.coordinate}
-              title={pin.title}
-              tracksViewChanges={false}
-              draggable={pin.draggable}
-              onDragEnd={(e) => onPinDrag?.(pin.id, e.nativeEvent.coordinate)}
-              onPress={() => onSelect(pin.id)}>
-              <View
-                style={[
-                  styles.pin,
-                  {
-                    backgroundColor: pinColors(pin, theme).fill,
-                    borderColor: selected ? SELECTED_RING.color : pinColors(pin, theme).ring,
-                    borderWidth: selected ? SELECTED_RING.width : pinColors(pin, theme).ringWidth,
-                    opacity: selected ? 1 : pinColors(pin, theme).opacity,
-                    transform: [{ scale: selected ? 1.25 : 1 }],
-                  },
-                ]}>
-                <Text style={styles.emoji}>{PIN_EMOJI[pin.kind]}</Text>
-              </View>
-            </Marker>
+            <PinMarker
+              // Re-mount on selection or status change so the marker image is drawn again
+              key={`${pin.id}-${selected}-${pin.status ?? ''}-${pin.count ?? 1}`}
+              pin={pin}
+              selected={selected}
+              onSelect={onSelect}
+              onPinDrag={onPinDrag}
+            />
           );
         })}
       </MapView>
     </>
+  );
+}
+
+type PinMarkerProps = {
+  pin: RidesMapProps['pins'][number];
+  selected: boolean;
+  onSelect: RidesMapProps['onSelect'];
+  onPinDrag: RidesMapProps['onPinDrag'];
+};
+
+/**
+ * One pin. A map marker is drawn once as an image; the SVG icon inside needs a moment to paint,
+ * so the marker tracks its view for a short while after it mounts, then stops (cheaper).
+ */
+function PinMarker({ pin, selected, onSelect, onPinDrag }: PinMarkerProps) {
+  const theme = useTheme();
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(true), 500);
+    return () => clearTimeout(timer);
+  }, []);
+  const colors = pinColors(pin, theme);
+  return (
+    <Marker
+      coordinate={pin.coordinate}
+      title={pin.title}
+      tracksViewChanges={!settled}
+      draggable={pin.draggable}
+      onDragEnd={(e) => onPinDrag?.(pin.id, e.nativeEvent.coordinate)}
+      onPress={() => onSelect(pin.id)}>
+      <View style={styles.pinWrap}>
+        <View
+          style={[
+            styles.pin,
+            // A bigger pin rather than a scale transform, which the marker image clips
+            selected && styles.pinSelected,
+            {
+              backgroundColor: colors.fill,
+              borderColor: selected ? SELECTED_RING.color : colors.ring,
+              borderWidth: selected ? SELECTED_RING.width : colors.ringWidth,
+              opacity: selected ? 1 : colors.opacity,
+            },
+          ]}>
+          <AppIcon name={PIN_ICON[pin.kind]} size={20} color="#fff" strokeWidth={2.2} />
+        </View>
+        {pin.count && pin.count > 1 ? (
+          <View style={[styles.count, { backgroundColor: theme.text }]}>
+            <Text style={[styles.countText, { color: theme.background }]}>{pin.count}</Text>
+          </View>
+        ) : null}
+      </View>
+    </Marker>
   );
 }
 
@@ -128,7 +166,31 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     margin: 6,
   },
-  emoji: {
-    fontSize: 18,
+  pinSelected: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    margin: 2,
+  },
+  // Room around the pin for the count badge and the selected ring
+  pinWrap: {
+    padding: 2,
+  },
+  count: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
+    paddingHorizontal: 5,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: '#fff',
+  },
+  countText: {
+    fontSize: 11,
+    fontWeight: '700',
   },
 });

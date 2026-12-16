@@ -1,3 +1,4 @@
+import { AppIcon } from '@/components/app-icon';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
@@ -73,7 +74,7 @@ export function WeekStrip({
             opacity: disabled ? 0.35 : pressed ? 0.6 : 1,
           },
         ]}>
-        <ThemedText type="smallBold">{dir < 0 ? '‹' : '›'}</ThemedText>
+        <AppIcon name={dir < 0 ? 'back' : 'next'} size={20} />
       </Pressable>
     );
   };
@@ -223,7 +224,8 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
   },
   date: {
-    fontSize: 17,
+    fontSize: 18,
+    fontWeight: 700,
   },
   dots: {
     flexDirection: 'row',

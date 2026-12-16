@@ -2,13 +2,15 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { Screen } from '@/components/screen';
+import { SpotPicker, SpotPreview, spotCoord, type SpotValue } from '@/components/spot-picker';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Chip, Field, SectionLabel } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { CAMPUS } from '@/data/campus';
-import { NEIGHBORHOODS, POPULAR_PLACES } from '@/data/places';
+import { NEIGHBORHOODS } from '@/data/places';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/store/auth';
+import { useRides } from '@/store/rides';
 
 export default function OnboardingScreen() {
   const theme = useTheme();
@@ -17,9 +19,11 @@ export default function OnboardingScreen() {
   const [error, setError] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [neighborhood, setNeighborhood] = useState('Grey Lynn');
-  const [routeFrom, setRouteFrom] = useState('');
+  const { location } = useRides();
+  const [spot, setSpot] = useState<SpotValue | null>(null);
+  const [picking, setPicking] = useState(false);
 
-  const ready = Boolean(name.trim() && routeFrom.trim()) && !saving;
+  const ready = Boolean(name.trim() && spot?.place.trim()) && !saving;
 
   const finish = async () => {
     setSaving(true);
@@ -27,7 +31,8 @@ export default function OnboardingScreen() {
     const { error: e } = await saveProfile({
       name: name.trim(),
       neighborhood,
-      routeFrom: routeFrom.trim(),
+      routeFrom: spot?.place.trim() ?? '',
+      spot: spot ? spotCoord(spot, location.center) : null,
       routeTo: CAMPUS.name,
     });
     // On success the router guard moves to the app; only handle failure here.
@@ -40,17 +45,17 @@ export default function OnboardingScreen() {
   const fillDemo = () => {
     setName((n) => n || 'Hein');
     setNeighborhood('Grey Lynn');
-    setRouteFrom('Grey Lynn shops');
+    setSpot({ place: 'Grey Lynn shops', pinned: null });
   };
 
   return (
     <Screen withTabBar={false} safeTop>
       <View style={styles.hero}>
         <ThemedText style={[styles.brand, { color: theme.primary }]}>Uniwaka</ThemedText>
-        <ThemedText style={styles.headline}>Free rides to and from Unitec.</ThemedText>
+        <ThemedText style={styles.headline}>Welcome, neighbour.</ThemedText>
         <ThemedText themeColor="textSecondary">
-          Non-profit and volunteer-run. Share a ride with students and staff heading the same way.
-          Tell us where you usually travel from and we’ll highlight rides from there.
+          Free, non-profit and run by the Unitec community. Tell us your name and where you usually
+          get picked up, and we’ll show you neighbours driving your way.
         </ThemedText>
       </View>
 
@@ -69,16 +74,31 @@ export default function OnboardingScreen() {
       </View>
 
       <SectionLabel>{`Your usual trip to ${CAMPUS.name}`}</SectionLabel>
-      <Field
-        label="Usual pickup spot"
-        value={routeFrom}
-        onChangeText={setRouteFrom}
-        placeholder="e.g. Grey Lynn shops"
+      <SpotPreview
+        value={spot}
+        fallback={location.center}
+        onPress={() => setPicking(true)}
+        hint={`→ ${CAMPUS.fullName}`}
       />
-      <Suggestions onPick={setRouteFrom} current={routeFrom} />
       <ThemedText type="small" themeColor="textSecondary">
-        {routeFrom.trim() || 'Your spot'} ⇄ {CAMPUS.fullName}
+        Neighbours driving past see this spot on the map. Your door is fine, or pick a nearby
+        corner.
       </ThemedText>
+      {picking ? (
+        <SpotPicker
+          value={spot ?? { place: '', pinned: null }}
+          onDone={(v) => {
+            setSpot(v);
+            setPicking(false);
+          }}
+          onClose={() => setPicking(false)}
+          label="Usual pickup spot"
+          direction="toCampus"
+          showRoute={false}
+          usual={null}
+          fallback={location.center}
+        />
+      ) : null}
 
       <View style={styles.actions}>
         {error ? (
@@ -99,16 +119,6 @@ export default function OnboardingScreen() {
   );
 }
 
-function Suggestions({ current, onPick }: { current: string; onPick: (v: string) => void }) {
-  return (
-    <View style={styles.row}>
-      {POPULAR_PLACES.map((p) => (
-        <Chip key={p} label={p} selected={current === p} onPress={() => onPick(p)} />
-      ))}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   hero: {
     gap: Spacing.two,
@@ -120,9 +130,10 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   headline: {
-    fontSize: 30,
-    lineHeight: 36,
-    fontWeight: 700,
+    fontSize: 32,
+    lineHeight: 38,
+    fontWeight: 800,
+    letterSpacing: -0.4,
   },
   row: {
     flexDirection: 'row',

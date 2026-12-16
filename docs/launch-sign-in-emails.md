@@ -105,6 +105,14 @@ The developer also switches off the test password sign-in: remove `EXPO_PUBLIC_P
 
 People who joined with other emails during testing can still sign in, so remove those test accounts if they shouldn't stay.
 
+**Delete the two demo accounts** (Test Rider and Test Driver). They have a simple shared password, so anyone could sign in as them. Run this in Supabase, and take `test_accounts.sql` out of `npm run seed` so they aren't created again:
+
+```sql
+delete from auth.users where email like '%@uniwaka.demo';
+```
+
+The fake `@uniwaka.test` members from the demo data should go too: `delete from auth.users where email like '%@uniwaka.test';`
+
 ### 8. Set up a sign-in for app store reviewers
 
 Apple and Google test every app before it goes on their stores, and they need to be able to sign in. They can't receive a code at one of our inboxes, so a developer needs to set up a reviewer account they can actually use. Plan this before submitting the app.

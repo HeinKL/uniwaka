@@ -4,7 +4,18 @@ import { Fonts, ThemeColor } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 export type ThemedTextProps = TextProps & {
-  type?: 'default' | 'title' | 'small' | 'smallBold' | 'subtitle' | 'link' | 'linkPrimary' | 'code';
+  type?:
+    | 'default'
+    | 'bodyBold'
+    | 'title'
+    | 'subtitle'
+    | 'heading'
+    | 'small'
+    | 'smallBold'
+    | 'caption'
+    | 'link'
+    | 'linkPrimary'
+    | 'code';
   themeColor?: ThemeColor;
 };
 
@@ -14,31 +25,54 @@ export function ThemedText({ style, type = 'default', themeColor, ...rest }: The
   return <Text style={[{ color: theme[themeColor ?? 'text'] }, styles[type], style]} {...rest} />;
 }
 
+/**
+ * The type scale, one step per job: title (page titles) · subtitle (sheet headlines, big
+ * statuses) · heading (section and card headings) · default / bodyBold (body, and row titles) ·
+ * small (supporting text,
+ * usually in the secondary colour) · smallBold (labels) · caption (fine print).
+ */
 const styles = StyleSheet.create({
+  title: {
+    fontSize: 32,
+    lineHeight: 38,
+    fontWeight: 800,
+    letterSpacing: -0.4,
+  },
+  subtitle: {
+    fontSize: 22,
+    lineHeight: 28,
+    fontWeight: 800,
+    letterSpacing: -0.2,
+  },
+  heading: {
+    fontSize: 18,
+    lineHeight: 24,
+    fontWeight: 700,
+  },
+  default: {
+    fontSize: 16,
+    lineHeight: 22,
+    fontWeight: 400,
+  },
+  bodyBold: {
+    fontSize: 16,
+    lineHeight: 22,
+    fontWeight: 700,
+  },
   small: {
     fontSize: 14,
     lineHeight: 20,
-    fontWeight: 500,
+    fontWeight: 400,
   },
   smallBold: {
     fontSize: 14,
     lineHeight: 20,
     fontWeight: 700,
   },
-  default: {
-    fontSize: 16,
-    lineHeight: 24,
-    fontWeight: 500,
-  },
-  title: {
-    fontSize: 48,
-    fontWeight: 600,
-    lineHeight: 52,
-  },
-  subtitle: {
-    fontSize: 32,
-    lineHeight: 44,
-    fontWeight: 600,
+  caption: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: 400,
   },
   link: {
     lineHeight: 30,

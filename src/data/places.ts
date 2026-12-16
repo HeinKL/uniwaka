@@ -64,3 +64,11 @@ export function nearbyName(coord: Coord) {
   }
   return best && best.km <= 2 ? `Near ${best.name}` : 'Pinned spot';
 }
+
+/** Where a member's usual spot is: its exact pin, else the named popular spot, else unknown. */
+export function usualCoord(
+  profile: { routeFrom: string; spot: Coord | null } | null | undefined,
+): Coord | undefined {
+  if (!profile) return undefined;
+  return profile.spot ?? PLACES[profile.routeFrom.trim() as keyof typeof PLACES];
+}

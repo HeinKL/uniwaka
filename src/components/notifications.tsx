@@ -1,5 +1,6 @@
+import { AppIcon, type AppIconName } from '@/components/app-icon';
 import { router } from 'expo-router';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import {
   Animated,
   Easing,
@@ -15,6 +16,7 @@ import { GestureDetector, GestureHandlerRootView } from 'react-native-gesture-ha
 import Reanimated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ChatSheet } from '@/components/chat';
 import { RequestCard } from '@/components/request-card';
 import { useSwipeDown } from '@/components/swipe-down';
 import { riderLook } from '@/components/ride-card';
@@ -23,6 +25,7 @@ import { Badge, Card } from '@/components/ui';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 import type { Ride } from '@/data/types';
 import { useTheme } from '@/hooks/use-theme';
+import { useChat } from '@/store/chat';
 import { isMyRide, isPast, ME, myRequest, riderStatus, useRides } from '@/store/rides';
 import { formatDay, formatTime, formatTripTime } from '@/utils/format';
 import { acceptedStops, freshPending, planRide } from '@/utils/timing';
@@ -37,7 +40,7 @@ const subscribeBell = (l: () => void) => {
   };
 };
 
-/** Hide the 🔔 button while `hidden` is true (and while the calling screen is mounted). */
+/** Hide the bell button while `hidden` is true (and while the calling screen is mounted). */
 export function useHideBell(hidden: boolean) {
   useEffect(() => {
     if (!hidden) return;
@@ -54,41 +57,55 @@ const byDate = (a: { departAt: string }, b: { departAt: string }) =>
   a.departAt.localeCompare(b.departAt);
 
 /**
- * The app-wide 🔔 button: same bottom-right spot on every tab, with a red count of requests
+ * The app-wide bell button: same bottom-right spot on every tab, with a red count of requests
  * waiting for my answer. It's the only place that count appears. Tapping it opens the
  * notifications panel over the current page.
  */
-/** The 🔔 button and its panel. Place it anywhere; `NotificationsButton` floats it on the tabs. */
+/** The bell button and its panel. Place it anywhere; `NotificationsButton` floats it on the tabs. */
 export function NotificationsBell() {
   const theme = useTheme();
-  const { rides, now, routes } = useRides();
+  const { rides, now, routes, getRide } = useRides();
+  const { unreadTrips, unreadCount } = useChat();
   const [open, setOpen] = useState(false);
-  const count = rides
+  const [chatId, setChatId] = useState<string | null>(null);
+  const chatRide = chatId ? getRide(chatId) : undefined;
+  const requests = rides
     .filter((r) => isMyRide(r) && !isPast(r, now))
     .reduce((n, r) => n + freshPending(routes, r, now).length, 0);
+  const messages = unreadTrips().reduce((n, id) => n + unreadCount(id), 0);
+  const count = requests + messages;
   return (
     <>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={count ? `Notifications, ${count} waiting for you` : 'Notifications'}
+        accessibilityLabel={count ? `Notifications, ${count} new` : 'Notifications'}
         onPress={() => setOpen(true)}
         style={({ pressed }) => [
           styles.bell,
           { backgroundColor: theme.backgroundElement, opacity: pressed ? 0.8 : 1 },
         ]}>
-        <ThemedText style={styles.bellIcon}>🔔</ThemedText>
+        <AppIcon name="bell" size={24} />
         <Badge count={count} style={styles.bellBadge} />
       </Pressable>
-      {open ? <NotificationsPanel onClose={() => setOpen(false)} /> : null}
+      {open ? (
+        <NotificationsPanel
+          onClose={() => setOpen(false)}
+          onOpenChat={(id) => {
+            setOpen(false);
+            setChatId(id);
+          }}
+        />
+      ) : null}
+      {chatRide ? <ChatSheet ride={chatRide} onClose={() => setChatId(null)} /> : null}
     </>
   );
 }
 
-/** Size of the 🔔 button, so screens can line other buttons up with it. */
+/** Size of the bell button, so screens can line other buttons up with it. */
 export const BELL_SIZE = 52;
 
 /**
- * The app-wide 🔔: floats bottom-right on every tab. Home hides it (`useHideBell`) and places
+ * The app-wide bell: floats bottom-right on every tab. Home hides it (`useHideBell`) and places
  * its own `NotificationsBell` in its bottom row, so it lines up with Home's main button.
  */
 export function NotificationsButton() {
@@ -114,18 +131,29 @@ export function NotificationsButton() {
 }
 
 /**
- * Everything waiting on me, from both modes: requests to join my rides (answer in one tap),
- * then my own seat requests as a rider: accepted (with pickup time), waiting, or closed unanswered.
+ * Everything new for me, in three plain sections: new chat messages, people asking to join my
+ * rides (answer in one tap), and my own seat requests with a clear status label each.
  */
-function NotificationsPanel({ onClose }: { onClose: () => void }) {
+function NotificationsPanel({
+  onClose,
+  onOpenChat,
+}: {
+  onClose: () => void;
+  onOpenChat: (rideId: string) => void;
+}) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { height, width } = useWindowDimensions();
-  const { rides, now, routes } = useRides();
+  const { rides, now, routes, getRide, memberName } = useRides();
+  const { unreadTrips, unreadCount, messagesFor } = useChat();
   const toAnswer = rides
     .filter((r) => isMyRide(r) && !isPast(r, now) && freshPending(routes, r, now).length > 0)
     .sort(byDate);
   const mySeats = rides.filter((r) => !isMyRide(r) && !isPast(r, now) && myRequest(r)).sort(byDate);
+  const chats = unreadTrips().flatMap((id) => {
+    const r = getRide(id);
+    return r ? [r] : [];
+  });
 
   const seatLine = (r: Ride) => {
     const req = myRequest(r)!;
@@ -137,31 +165,30 @@ function NotificationsPanel({ onClose }: { onClose: () => void }) {
         : []),
     ]);
     const stop = plan.stops.find((st) => st.memberId === ME);
-    const when = `${formatDay(r.departAt)} · ${formatTripTime(r)}`;
     const status = riderStatus(routes, r, now);
     const tone = riderLook(status, theme).badge;
+    const pickup = stop
+      ? `${r.direction === 'toCampus' ? 'Pickup' : 'Drop-off'} about ${formatTime(stop.at.toISOString())} at ${stop.place}`
+      : '';
+    const base = {
+      title: `Ride with ${first}`,
+      when: `${formatDay(r.departAt)} · ${formatTripTime(r)}`,
+      tone,
+    };
     if (status === 'cancelled')
       return {
-        icon: '🚫',
-        title: `${first} cancelled this ride`,
-        body: `${when} · tap to remove it and find another ride`,
-        tone,
+        ...base,
+        label: 'Cancelled',
+        detail: `${first} can’t drive. Tap to find another ride.`,
       };
-    if (req.status === 'accepted')
-      return {
-        icon: '✓',
-        title: `${first} accepted you`,
-        body: `${when}${stop ? ` · ${r.direction === 'toCampus' ? 'pickup' : 'drop-off'} ~${formatTime(stop.at.toISOString())} at ${stop.place}` : ''}`,
-        tone,
-      };
+    if (req.status === 'accepted') return { ...base, label: 'Accepted', detail: pickup };
     if (status === 'closed')
       return {
-        icon: '⌛',
-        title: `${first} didn’t answer in time`,
-        body: `${when} · try another ride`,
-        tone,
+        ...base,
+        label: 'No answer',
+        detail: `${first} didn’t answer in time. Try another ride.`,
       };
-    return { icon: '⏳', title: `Waiting for ${first}`, body: when, tone };
+    return { ...base, label: 'Waiting', detail: `Waiting for ${first} to say yes. ${pickup}` };
   };
 
   // The backdrop fades and the panel slides up (and back down on close) as two separate motions
@@ -188,6 +215,12 @@ function NotificationsPanel({ onClose }: { onClose: () => void }) {
   // Wide screens (web, tablets) get a centred card; phones a sheet from the bottom
   const wide = width >= 700;
   const waitingCount = toAnswer.reduce((n, r) => n + freshPending(routes, r, now).length, 0);
+  const summary = [
+    chats.length ? `${chats.length} new chat${chats.length === 1 ? '' : 's'}` : '',
+    waitingCount ? `${waitingCount} waiting for your answer` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
     <Modal visible transparent animationType="none" onRequestClose={close}>
@@ -233,11 +266,7 @@ function NotificationsPanel({ onClose }: { onClose: () => void }) {
                     <View style={{ flex: 1 }}>
                       <ThemedText style={styles.title}>Notifications</ThemedText>
                       <ThemedText type="small" themeColor="textSecondary">
-                        {waitingCount
-                          ? `${waitingCount} waiting for your answer`
-                          : mySeats.length
-                            ? 'Nothing to answer right now'
-                            : 'You’re all caught up'}
+                        {summary || 'You’re all caught up'}
                       </ThemedText>
                     </View>
                     <Pressable
@@ -249,76 +278,86 @@ function NotificationsPanel({ onClose }: { onClose: () => void }) {
                         styles.closeBtn,
                         { backgroundColor: theme.backgroundElement, opacity: pressed ? 0.7 : 1 },
                       ]}>
-                      <ThemedText type="smallBold">✕</ThemedText>
+                      <AppIcon name="close" size={16} />
                     </Pressable>
                   </View>
                 </View>
               </GestureDetector>
 
               <ScrollView contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
-                {toAnswer.length === 0 && mySeats.length === 0 ? (
+                {toAnswer.length === 0 && mySeats.length === 0 && chats.length === 0 ? (
                   <View style={styles.empty}>
-                    <ThemedText style={styles.emptyIcon}>🔔</ThemedText>
+                    <AppIcon name="bell" size={36} themeColor="textSecondary" />
                     <ThemedText type="small" themeColor="textSecondary" style={styles.center}>
-                      Requests to join your rides, and answers to your own requests, show up here.
+                      New messages, people asking to join your rides, and answers to your own
+                      requests show up here.
                     </ThemedText>
                   </View>
+                ) : null}
+
+                {chats.length ? (
+                  <Section title="Messages">
+                    <Card style={styles.rows}>
+                      {chats.map((r, i) => {
+                        const msgs = messagesFor(r.id);
+                        const last = [...msgs].reverse().find((m) => m.senderId !== ME);
+                        const n = unreadCount(r.id);
+                        const from = last
+                          ? last.senderId === r.driver.id
+                            ? r.driver.name.split(' ')[0]
+                            : memberName(last.senderId).split(' ')[0]
+                          : '';
+                        return (
+                          <Row
+                            key={r.id}
+                            first={i === 0}
+                            icon="chat"
+                            tone={{ bg: theme.primarySoft, fg: theme.primary }}
+                            title={`${from}${n > 1 ? ` · ${n} new` : ''}`}
+                            lines={[
+                              last?.body ?? '',
+                              `${formatDay(r.departAt)} · ${formatTripTime(r)}`,
+                            ]}
+                            onPress={() => onOpenChat(r.id)}
+                          />
+                        );
+                      })}
+                    </Card>
+                  </Section>
                 ) : null}
 
                 {toAnswer.length ? (
-                  <View style={styles.section}>
-                    <ThemedText type="smallBold" themeColor="textSecondary" style={styles.label}>
-                      Waiting for your answer
-                    </ThemedText>
+                  <Section
+                    title="Asking to ride with you"
+                    hint="Say yes, or “Not this time”. You can undo a yes for a few seconds.">
                     {toAnswer.map((r) => (
                       <RequestCard key={r.id} ride={r} withRide />
                     ))}
-                  </View>
+                  </Section>
                 ) : null}
 
                 {mySeats.length ? (
-                  <View style={styles.section}>
-                    <ThemedText type="smallBold" themeColor="textSecondary" style={styles.label}>
-                      Your seats
-                    </ThemedText>
-                    <Card style={styles.seats}>
+                  <Section title="Your seats">
+                    <Card style={styles.rows}>
                       {mySeats.map((r, i) => {
                         const n = seatLine(r);
                         return (
-                          <Pressable
+                          <Row
                             key={r.id}
-                            accessibilityRole="button"
+                            first={i === 0}
+                            tone={n.tone}
+                            label={n.label}
+                            title={n.title}
+                            lines={[n.when, n.detail]}
                             onPress={() => {
                               onClose();
                               router.push({ pathname: '/ride/[id]', params: { id: r.id } });
                             }}
-                            style={({ pressed }) => [
-                              styles.row,
-                              i > 0 && {
-                                borderTopWidth: StyleSheet.hairlineWidth,
-                                borderColor: theme.border,
-                              },
-                              pressed && { opacity: 0.6 },
-                            ]}>
-                            <View style={[styles.rowIcon, { backgroundColor: n.tone.bg }]}>
-                              <ThemedText style={{ color: n.tone.fg, fontWeight: 700 }}>
-                                {n.icon}
-                              </ThemedText>
-                            </View>
-                            <View style={{ flex: 1 }}>
-                              <ThemedText type="smallBold">{n.title}</ThemedText>
-                              <ThemedText type="small" themeColor="textSecondary" numberOfLines={2}>
-                                {n.body}
-                              </ThemedText>
-                            </View>
-                            <ThemedText type="small" themeColor="textSecondary">
-                              ›
-                            </ThemedText>
-                          </Pressable>
+                          />
                         );
                       })}
                     </Card>
-                  </View>
+                  </Section>
                 ) : null}
               </ScrollView>
             </Animated.View>
@@ -326,6 +365,83 @@ function NotificationsPanel({ onClose }: { onClose: () => void }) {
         </View>
       </GestureHandlerRootView>
     </Modal>
+  );
+}
+
+function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+  return (
+    <View style={styles.section}>
+      <View>
+        <ThemedText type="smallBold">{title}</ThemedText>
+        {hint ? (
+          <ThemedText type="small" themeColor="textSecondary">
+            {hint}
+          </ThemedText>
+        ) : null}
+      </View>
+      {children}
+    </View>
+  );
+}
+
+/** One tappable notification: an icon or a status label, a title and up to two short lines. */
+function Row({
+  first,
+  icon,
+  label,
+  tone,
+  title,
+  lines,
+  onPress,
+}: {
+  first: boolean;
+  icon?: AppIconName;
+  label?: string;
+  tone: { bg: string; fg: string };
+  title: string;
+  lines: string[];
+  onPress: () => void;
+}) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.row,
+        !first && { borderTopWidth: StyleSheet.hairlineWidth, borderColor: theme.border },
+        pressed && { opacity: 0.6 },
+      ]}>
+      {icon ? (
+        <View style={[styles.rowIcon, { backgroundColor: tone.bg }]}>
+          <AppIcon name={icon} size={18} color={tone.fg} />
+        </View>
+      ) : null}
+      <View style={styles.rowText}>
+        <View style={styles.rowTitle}>
+          <ThemedText type="smallBold" style={{ flexShrink: 1 }} numberOfLines={1}>
+            {title}
+          </ThemedText>
+          {label ? (
+            <View style={[styles.label, { backgroundColor: tone.bg }]}>
+              <ThemedText type="small" style={{ color: tone.fg, fontWeight: 700 }}>
+                {label}
+              </ThemedText>
+            </View>
+          ) : null}
+        </View>
+        {lines.filter(Boolean).map((l, i) => (
+          <ThemedText
+            key={i}
+            type="small"
+            themeColor={i === 0 ? 'text' : 'textSecondary'}
+            numberOfLines={2}>
+            {l}
+          </ThemedText>
+        ))}
+      </View>
+      <AppIcon name="next" size={18} themeColor="textSecondary" />
+    </Pressable>
   );
 }
 
@@ -353,9 +469,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     boxShadow: '0 4px 16px rgba(0,0,0,0.18)',
-  },
-  bellIcon: {
-    fontSize: 22,
   },
   bellBadge: {
     top: -4,
@@ -413,9 +526,10 @@ const styles = StyleSheet.create({
     paddingBottom: Spacing.three,
   },
   title: {
-    fontSize: 20,
-    lineHeight: 26,
-    fontWeight: 700,
+    fontSize: 22,
+    lineHeight: 28,
+    fontWeight: 800,
+    letterSpacing: -0.2,
   },
   closeBtn: {
     width: 32,
@@ -432,12 +546,21 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
   },
   label: {
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
-    fontSize: 12,
+    borderRadius: 999,
+    paddingHorizontal: Spacing.two,
+    paddingVertical: 1,
   },
-  seats: {
+  rows: {
     paddingVertical: Spacing.one,
+  },
+  rowText: {
+    flex: 1,
+    gap: 2,
+  },
+  rowTitle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
   },
   row: {
     flexDirection: 'row',
@@ -456,10 +579,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Spacing.two,
     paddingVertical: Spacing.five,
-  },
-  emptyIcon: {
-    fontSize: 32,
-    lineHeight: 40,
   },
   center: {
     textAlign: 'center',

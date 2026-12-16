@@ -6,6 +6,8 @@ import { ActivityIndicator, StyleSheet, useColorScheme, View } from 'react-nativ
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import { useTheme } from '@/hooks/use-theme';
 import { AuthProvider, useAuth } from '@/store/auth';
+import { ChatProvider } from '@/store/chat';
+import { LiveProvider } from '@/store/live';
 import { RidesProvider } from '@/store/rides';
 
 SplashScreen.preventAutoHideAsync();
@@ -50,7 +52,11 @@ export default function RootLayout() {
       <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
         <AuthProvider>
           <RidesProvider>
-            <RootStack />
+            <ChatProvider>
+              <LiveProvider>
+                <RootStack />
+              </LiveProvider>
+            </ChatProvider>
           </RidesProvider>
         </AuthProvider>
         <AnimatedSplashOverlay />
